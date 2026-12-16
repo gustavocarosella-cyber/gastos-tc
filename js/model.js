@@ -1,0 +1,263 @@
+// Modelo de datos y cálculos. Replica la lógica de la hoja "Vista TC".
+// Un resumen se identifica por el mes de VENCIMIENTO, en formato "AAAA-MM".
+
+export const MOV_COLS = ['id', 'fecha', 'tarjeta', 'comercio', 'detalle', 'categoria', 'tipo', 'frecuencia',
+  'moneda', 'monto', 'cuotas', 'primerResumen', 'conciliado', 'origen', 'estado', 'notas', 'actualizado'];
+export const CARD_COLS = ['id', 'nombre', 'red', 'banco', 'last4', 'adicionales', 'diaCierre', 'diaVencimiento',
+  'color', 'notas', 'activa', 'orden'];
+export const RES_COLS = ['tarjeta', 'mes', 'conciliado', 'pesificado', 'montoReal', 'cotizacion', 'notas', 'actualizado'];
+export const REC_COLS = ['id', 'fecha', 'tarjeta', 'producto', 'motivo', 'moneda', 'monto', 'reintegrado', 'estado',
+  'notas', 'movimientoId'];
+export const COT_COLS = ['moneda', 'nombre', 'compra', 'venta', 'fecha'];
+export const CAT_COLS = ['nombre', 'icono', 'color'];
+
+export const TIPOS = ['Compra', 'Débito automático', 'Reintegro', 'Contracargo', 'Cargo banco', 'Saldo a favor'];
+export const FRECUENCIAS = ['Única', 'Mensual', 'Anual'];
+export const ESTADOS = ['Activo', 'Pausado', 'En revisión', 'Baja'];
+export const DEFAULT_CIERRE = 24;
+export const DEFAULT_VTO = 5;
+
+const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre',
+  'octubre', 'noviembre', 'diciembre'];
+
+// ---------- meses ----------
+export const ymIndex = (ym) => {
+  if (!ym) return NaN;
+  const [y, m] = String(ym).split('-').map(Number);
+  return y * 12 + (m - 1);
+};
+export const ymFromIndex = (i) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+export const ymAdd = (ym, k) => ymFromIndex(ymIndex(ym) + k);
+export const ymLabel = (ym, long = false) => {
+  const i = ymIndex(ym);
+  if (isNaN(i)) return '';
+  const m = i % 12, y = Math.floor(i / 12);
+  return long ? `${MESES_LARGOS[m]} ${y}` : `${MESES[m]} ${y}`;
+};
+export const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Resumen "a pagar" por defecto: si ya pasó el día 10, el del mes que viene.
+export function currentResumen(today = new Date()) {
+  const base = today.getFullYear() * 12 + today.getMonth();
+  return ymFromIndex(today.getDate() > 10 ? base + 1 : base);
+}
+
+// Mes de vencimiento del primer resumen donde aparece una compra hecha en `fechaISO`.
+export function primerResumenPara(fechaISO, card) {
+  const [y, m, d] = fechaISO.split('-').map(Number);
+  const cierre = Number(card?.diaCierre) || DEFAULT_CIERRE;
+  let base = y * 12 + (m - 1);
+  if (d > cierre) base += 1;          // cerró: pasa al resumen siguiente
+  return ymFromIndex(base + 1);       // vence el mes posterior al cierre
+}
+
+// ---------- fechas seriales de Sheets ----------
+const EPOCH = Date.UTC(1899, 11, 30);
+export const serialToISO = (n) => {
+  if (n === '' || n == null) return '';
+  if (typeof n === 'string') {
+    const m = n.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(n)) return n;
+    if (isNaN(Number(n))) return '';
+    n = Number(n);
+  }
+  return new Date(EPOCH + Math.round(n) * 86400000).toISOString().slice(0, 10);
+};
+export const isoToSerial = (iso) => iso ? Math.round((Date.parse(iso + 'T00:00:00Z') - EPOCH) / 86400000) : '';
+export const normYM = (v) => {
+  if (v === '' || v == null) return '';
+  if (typeof v === 'number') return serialToISO(v).slice(0, 7);
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  return s;
+};
+
+// ---------- normalización de filas ----------
+const bool = (v) => v === true || v === 'TRUE' || v === 'VERDADERO' || v === 1;
+const num = (v) => {
+  if (typeof v === 'number') return v;
+  if (v === '' || v == null) return 0;
+  const n = Number(String(v).replace(/\./g, '').replace(',', '.'));
+  return isNaN(n) ? 0 : n;
+};
+export function rowToObj(cols, row) {
+  const o = {};
+  cols.forEach((c, i) => { o[c] = row[i] ?? ''; });
+  return o;
+}
+export function normMov(o) {
+  return {
+    ...o,
+    id: String(o.id),
+    fecha: serialToISO(o.fecha),
+    monto: num(o.monto),
+    cuotas: Math.max(1, num(o.cuotas) || 1),
+    primerResumen: normYM(o.primerResumen),
+    conciliado: bool(o.conciliado),
+    moneda: o.moneda === 'USD' ? 'USD' : 'ARS',
+    frecuencia: o.frecuencia || 'Única',
+    tipo: o.tipo || 'Compra',
+    estado: o.estado || 'Activo',
+  };
+}
+export function movToRow(m) {
+  return MOV_COLS.map((c) => {
+    if (c === 'fecha') return m.fecha ? isoToSerial(m.fecha) : '';
+    if (c === 'conciliado') return !!m.conciliado;
+    if (c === 'monto') return Number(m.monto) || 0;
+    if (c === 'cuotas') return Number(m.cuotas) || 1;
+    return m[c] ?? '';
+  });
+}
+export function normCard(o) {
+  return { ...o, id: String(o.id), last4: String(o.last4 || '').padStart(4, '0'), activa: o.activa === '' ? true : bool(o.activa),
+    diaCierre: num(o.diaCierre) || '', diaVencimiento: num(o.diaVencimiento) || '', orden: num(o.orden) };
+}
+export const cardToRow = (c) => CARD_COLS.map((k) => k === 'activa' ? !!c.activa : (c[k] ?? ''));
+export function normRes(o) {
+  return { ...o, mes: normYM(o.mes), conciliado: bool(o.conciliado), pesificado: bool(o.pesificado),
+    montoReal: num(o.montoReal), cotizacion: num(o.cotizacion) };
+}
+export const resToRow = (r) => RES_COLS.map((k) => (k === 'conciliado' || k === 'pesificado') ? !!r[k] : (r[k] ?? ''));
+export function normRec(o) {
+  return { ...o, id: String(o.id), fecha: serialToISO(o.fecha), monto: num(o.monto), reintegrado: num(o.reintegrado) };
+}
+export const recToRow = (r) => REC_COLS.map((k) => k === 'fecha' ? (r.fecha ? isoToSerial(r.fecha) : '') : (r[k] ?? ''));
+
+// ---------- cálculo de cuotas ----------
+export const isActive = (m) => !m.estado || m.estado === 'Activo';
+
+// Número de cuota que cae en el resumen `ym` (1 = primera).
+export const cuotaN = (m, ym) => ymIndex(ym) - ymIndex(m.primerResumen) + 1;
+
+// Importe que cae en el resumen `ym` (en la moneda del movimiento).
+export function cuotaDelMes(m, ym) {
+  if (!isActive(m) || !m.primerResumen) return 0;
+  const n = cuotaN(m, ym);
+  if (m.frecuencia === 'Mensual') return n >= 1 ? m.monto : 0;
+  if (m.frecuencia === 'Anual') return n >= 1 && (n - 1) % 12 === 0 ? m.monto : 0;
+  return n >= 1 && n <= m.cuotas ? m.monto / m.cuotas : 0;
+}
+export function cuotasRestantes(m, ym) {
+  if (m.frecuencia !== 'Única') return null;
+  const n = cuotaN(m, ym);
+  if (n < 1) return m.cuotas;
+  return Math.max(0, m.cuotas - n);
+}
+export function saldoRestante(m, ym) {
+  if (m.frecuencia !== 'Única' || !isActive(m)) return 0;
+  return (cuotasRestantes(m, ym) * m.monto) / m.cuotas;
+}
+export function visibleEn(m, ym) {
+  if (m.estado === 'Baja') return false;
+  if (m.frecuencia === 'Única') return cuotaN(m, ym) <= m.cuotas;
+  return true;
+}
+// Mes del último resumen con cuota (sólo compras en cuotas).
+export const ultimoResumen = (m) => m.frecuencia === 'Única' ? ymAdd(m.primerResumen, m.cuotas - 1) : null;
+
+// ---------- cotizaciones ----------
+export function cotizacion(cots, nombre) {
+  const c = cots.find((x) => String(x.nombre).toLowerCase() === nombre.toLowerCase());
+  return c ? num(c.venta) : 0;
+}
+
+// ---------- resumen de una tarjeta en un mes ----------
+export function resumenTarjeta(state, cardName, ym) {
+  const items = state.movs.filter((m) => m.tarjeta === cardName && visibleEn(m, ym));
+  let ars = 0, usd = 0, deudaArs = 0, deudaUsd = 0;
+  const lines = items.map((m) => {
+    const cuota = cuotaDelMes(m, ym);
+    const rest = saldoRestante(m, ym);
+    if (m.moneda === 'USD') { usd += cuota; deudaUsd += rest; } else { ars += cuota; deudaArs += rest; }
+    return { m, cuota, n: cuotaN(m, ym), restantes: cuotasRestantes(m, ym), rest };
+  }).sort((a, b) => {
+    const ua = a.m.frecuencia === 'Única', ub = b.m.frecuencia === 'Única';
+    if (ua !== ub) return ua ? -1 : 1;
+    return (a.m.fecha || '').localeCompare(b.m.fecha || '');
+  });
+  const res = state.resumenes.find((r) => r.tarjeta === cardName && r.mes === ym) || null;
+  const oficial = cotizacion(state.cots, 'Oficial');
+  let usdEnPesos = usd * oficial, sobrecosto = 0;
+  if (res?.pesificado && usd > 0) {
+    const real = res.montoReal || usd * (res.cotizacion || cotizacion(state.cots, 'Tarjeta'));
+    sobrecosto = real - usd * oficial;
+    usdEnPesos = real;
+  }
+  return { lines, ars, usd, deudaArs, deudaUsd, res, usdEnPesos, sobrecosto, totalPesos: ars + usdEnPesos,
+    pendientesUsd: res?.pesificado ? 0 : usd };
+}
+
+export function resumenGeneral(state, ym) {
+  const cards = activeCards(state);
+  const porTarjeta = cards.map((c) => ({ card: c, ...resumenTarjeta(state, c.nombre, ym) }));
+  const tot = porTarjeta.reduce((a, r) => ({
+    ars: a.ars + r.ars, usd: a.usd + r.pendientesUsd, pesos: a.pesos + r.totalPesos,
+    deudaArs: a.deudaArs + r.deudaArs, deudaUsd: a.deudaUsd + r.deudaUsd, sobrecosto: a.sobrecosto + r.sobrecosto,
+  }), { ars: 0, usd: 0, pesos: 0, deudaArs: 0, deudaUsd: 0, sobrecosto: 0 });
+  return { porTarjeta, ...tot };
+}
+
+export const activeCards = (state) => state.cards.filter((c) => c.activa).sort((a, b) => a.orden - b.orden);
+
+// Total comprometido (en pesos, USD al oficial) para los próximos n meses.
+export function proyeccion(state, desde, n = 12) {
+  const oficial = cotizacion(state.cots, 'Oficial');
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const ym = ymAdd(desde, k);
+    let ars = 0, usd = 0, cuotas = 0;
+    for (const m of state.movs) {
+      const q = cuotaDelMes(m, ym);
+      if (!q) continue;
+      if (m.moneda === 'USD') usd += q; else ars += q;
+      if (m.frecuencia === 'Única') cuotas += m.moneda === 'USD' ? q * oficial : q;
+    }
+    out.push({ ym, ars, usd, pesos: ars + usd * oficial, cuotas });
+  }
+  return out;
+}
+
+export function porCategoria(state, ym) {
+  const oficial = cotizacion(state.cots, 'Oficial');
+  const map = new Map();
+  for (const m of state.movs) {
+    const q = cuotaDelMes(m, ym);
+    if (!q) continue;
+    const v = m.moneda === 'USD' ? q * oficial : q;
+    const k = m.categoria || 'Otros';
+    map.set(k, (map.get(k) || 0) + v);
+  }
+  return [...map.entries()].map(([nombre, total]) => ({ nombre, total })).sort((a, b) => b.total - a.total);
+}
+
+// Fecha de vencimiento estimada de un resumen.
+export function fechaVto(card, ym) {
+  const d = Number(card.diaVencimiento) || DEFAULT_VTO;
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function alertasUsd(state, ym, today = new Date()) {
+  const out = [];
+  for (const card of activeCards(state)) {
+    const r = resumenTarjeta(state, card.nombre, ym);
+    if (r.pendientesUsd <= 0.004) continue;
+    const vto = fechaVto(card, ym);
+    const dias = Math.ceil((vto - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+    out.push({ card, usd: r.pendientesUsd, vto, dias, estimado: !card.diaVencimiento });
+  }
+  return out.sort((a, b) => a.dias - b.dias);
+}
+
+export function newId(prefix = 'm') {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}

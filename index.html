@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gastos TC</title>
+  <meta name="description" content="Gastos de tarjetas de crédito sincronizados con Google Sheets">
+  <meta name="theme-color" content="#0b0f17">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Tema antes de pintar, para evitar parpadeo.
+    (function () {
+      var t = localStorage.getItem('gtc.theme');
+      if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <script src="js/config.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="brand brand-side hidden" id="brandSide"><div class="brand-logo">💳</div><span class="brand-name">Gastos TC</span></div>
+    <nav class="nav" id="nav"></nav>
+    <header class="topbar" id="topbar"></header>
+    <main id="view" class="viz-root"></main>
+  </div>
+  <button class="fab hidden" id="fab" aria-label="Cargar gasto" title="Cargar gasto (N)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <div id="layer"></div>
+  <div class="toast" id="toast"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

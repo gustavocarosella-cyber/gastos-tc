@@ -1,0 +1,817 @@
+import * as M from './model.js';
+import * as store from './store.js';
+import * as S from './sheets.js';
+
+const { state } = store;
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ui = {
+  ym: M.currentResumen(),
+  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes' },
+  showTable: {},
+};
+
+// ---------- formato ----------
+const fARS0 = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+const fARS2 = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fUSD = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+const money = (v, cur = 'ARS', dec = false) => (cur === 'USD' ? fUSD : dec ? fARS2 : fARS0).format(v || 0).replace('US$', 'USD ');
+const compact = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e6) return `$${(v / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} M`;
+  if (a >= 1e3) return `$${(v / 1e3).toLocaleString('es-AR', { maximumFractionDigits: 0 })} mil`;
+  return `$${Math.round(v)}`;
+};
+const fecha = (iso) => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: '2-digit' }) : '';
+const parseMonto = (s) => {
+  s = String(s).trim().replace(/\s|\$/g, '');
+  if (!s) return NaN;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
+  else if (/^\d{1,3}\.\d{3}$/.test(s)) s = s.replace('.', '');
+  return Number(s);
+};
+const catOf = (name) => state.cats.find((c) => c.nombre === name) || { nombre: name || 'Otros', icono: '•', color: '#9e9e9e' };
+const cardOf = (name) => state.cards.find((c) => c.nombre === name);
+const shortCard = (name) => { const c = cardOf(name); return c ? `${c.banco} ·${c.last4}` : name; };
+
+// ---------- íconos ----------
+const I = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h4"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+  cuotas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 14h3M13.5 14h3M7.5 17.5h3"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  sync: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18.5 2v4h-4M5.5 22v-4h4"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>',
+};
+
+// ---------- estructura ----------
+const ROUTES = [
+  ['#/', 'Inicio', I.home], ['#/tarjetas', 'Tarjetas', I.card], ['#/movimientos', 'Movimientos', I.list],
+  ['#/cuotas', 'Cuotas', I.cuotas], ['#/mas', 'Más', I.more],
+];
+
+function renderChrome() {
+  const route = location.hash || '#/';
+  $('#nav').innerHTML = ROUTES.map(([h, t, ic]) => {
+    const active = h === '#/' ? route === '#/' : route.startsWith(h) || (h === '#/tarjetas' && route.startsWith('#/tarjeta/'));
+    return `<a href="${h}" class="${active ? 'active' : ''}">${ic}<span>${t}</span></a>`;
+  }).join('');
+  const pend = store.pendingCount();
+  const dot = state.syncing ? 'busy' : state.error ? 'error' : (pend || state.needsLogin) ? 'pending' : '';
+  const syncTitle = state.demo ? 'Datos de ejemplo' : state.syncing ? 'Sincronizando…' : state.error ? state.error
+    : pend ? `${pend} cambio(s) sin subir` : state.lastSync ? `Sincronizado ${new Date(state.lastSync).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : '';
+  const isDesk = matchMedia('(min-width: 900px)').matches;
+  $('#brandSide').classList.toggle('hidden', !isDesk);
+  $('#topbar').innerHTML = `
+    ${isDesk ? '' : '<div class="brand"><div class="brand-logo">💳</div></div>'}
+    <div class="month-switch" title="Mes de vencimiento del resumen">
+      <button data-act="ym" data-k="-1" aria-label="Mes anterior">‹</button>
+      <div class="label">${M.ymLabel(ui.ym)}</div>
+      <button data-act="ym" data-k="1" aria-label="Mes siguiente">›</button>
+    </div>
+    <div class="spacer"></div>
+    <span class="tiny muted ${isDesk ? '' : 'hidden'}">${esc(syncTitle)}</span>
+    <button class="icon-btn" data-act="sync" title="${esc(syncTitle)}" aria-label="Sincronizar"><span class="sync-dot ${dot}"></span></button>
+    <button class="icon-btn" data-act="theme" aria-label="Cambiar tema">${document.documentElement.dataset.theme === 'dark' ? I.sun : I.moon}</button>`;
+  $('#fab').classList.toggle('hidden', !store.isConfigured());
+}
+
+function render() {
+  renderChrome();
+  const view = $('#view');
+  if (!store.isConfigured()) { view.innerHTML = viewWelcome(); return; }
+  const r = location.hash || '#/';
+  let html;
+  if (r.startsWith('#/tarjeta/')) html = viewTarjeta(decodeURIComponent(r.slice(10)));
+  else if (r.startsWith('#/tarjetas')) html = viewTarjetas();
+  else if (r.startsWith('#/movimientos')) html = viewMovimientos();
+  else if (r.startsWith('#/cuotas')) html = viewCuotas();
+  else if (r.startsWith('#/mas')) html = viewMas();
+  else html = viewInicio();
+  const y = window.scrollY;
+  view.innerHTML = statusBanners() + html;
+  window.scrollTo(0, y);
+  afterRender();
+}
+
+function statusBanners() {
+  const out = [];
+  if (state.needsLogin && !state.demo) out.push(`<div class="alert info"><span class="ico">🔐</span><div><b>Conectá tu cuenta de Google</b><span class="small muted">Para ver y guardar los datos de la planilla.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
+  if (state.error) out.push(`<div class="alert crit"><span class="ico">⚠️</span><div><b>No se pudo sincronizar</b><span class="small muted">${esc(state.error)}</span></div><button class="btn ghost act" data-act="sync">Reintentar</button></div>`);
+  if (state.demo) out.push(`<div class="alert info"><span class="ico">🧪</span><div><b>Estás viendo datos de ejemplo</b><span class="small muted">Nada de esto se guarda. Para usar tu planilla, entrá en Más › Cuenta y planilla.</span></div></div>`);
+  return out.join('');
+}
+
+// ---------- vistas ----------
+function viewWelcome() {
+  const cfg = store.getConfig();
+  return `<div class="welcome">
+    <div class="brand"><div class="brand-logo" style="width:48px;height:48px;font-size:24px;border-radius:14px">💳</div></div>
+    <h1>Tus tarjetas, en orden.</h1>
+    <p class="muted">La app guarda todo en tu planilla de Google Sheets. Podés seguir editándola a mano y los cambios aparecen acá, y al revés.</p>
+    <div class="panel" style="margin-top:18px">
+      <div class="field"><label>Client ID de Google (OAuth)</label><input class="input" id="cfgClient" value="${esc(cfg.clientId)}" placeholder="xxxxxxxx.apps.googleusercontent.com"></div>
+      <div class="field"><label>Planilla (link o ID)</label><input class="input" id="cfgSheet" value="${esc(cfg.sheetId)}" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
+      <button class="btn primary block" data-act="saveConfig">Conectar con Google</button>
+      <button class="btn ghost block" style="margin-top:10px" data-act="demo">Probar con datos de ejemplo</button>
+    </div>
+  </div>`;
+}
+
+function heroBlock(g) {
+  const oficial = M.cotizacion(state.cots, 'Oficial');
+  return `<section class="hero">
+    <div class="glow"></div>
+    <div class="eyebrow">A PAGAR · VENCIMIENTO ${M.ymLabel(ui.ym, true).toUpperCase()}</div>
+    <div class="big num">${money(g.pesos)}</div>
+    <div class="row">
+      <div class="kv"><span>En pesos</span><b class="num">${money(g.ars)}</b></div>
+      <div class="kv"><span>En dólares</span><b class="num">${money(g.usd, 'USD')}</b></div>
+      <div class="kv"><span>Dólar oficial</span><b class="num">${money(oficial, 'ARS', true)}</b></div>
+      <div class="kv"><span>Deuda en cuotas futuras</span><b class="num">${money(g.deudaArs + g.deudaUsd * oficial)}</b></div>
+      ${g.sobrecosto > 0 ? `<div class="kv"><span>Sobrecosto por pesificar</span><b class="num">${money(g.sobrecosto)}</b></div>` : ''}
+    </div>
+  </section>`;
+}
+
+function ccard(card, r, opts = {}) {
+  const net = (card.red || '').toUpperCase();
+  const conc = r?.res?.conciliado;
+  return `<a class="ccard ${opts.big ? 'big' : ''} ${card.activa ? '' : 'dim'}" href="#/tarjeta/${encodeURIComponent(card.id)}" style="--c:${esc(card.color || '#1565c0')}">
+    <div class="bank">${esc(card.banco || card.nombre)}</div>
+    <div class="net">${esc(net)}</div>
+    <div class="chipimg"></div>
+    ${conc ? '<span class="flag badge good" style="background:rgba(255,255,255,.18);color:#fff">✓ Conciliado</span>' : ''}
+    <div class="amt">
+      ${r ? `<b class="num">${money(r.ars)}</b><span class="num">${r.usd ? money(r.usd, 'USD') + (r.res?.pesificado ? ' · pesificado' : '') : 'Sin USD'}</span>` : ''}
+    </div>
+    <div class="digits">•••• ${esc(card.last4)}</div>
+  </a>`;
+}
+
+function viewInicio() {
+  const g = M.resumenGeneral(state, ui.ym);
+  const alerts = M.alertasUsd(state, ui.ym).filter((a) => a.dias >= -3 && a.dias <= 12);
+  const cats = M.porCategoria(state, ui.ym);
+  const proj = M.proyeccion(state, ui.ym, 12);
+  const terminan = state.movs.filter((m) => M.isActive(m) && m.frecuencia === 'Única' && m.cuotas > 1 && M.ultimoResumen(m) === ui.ym);
+  const conMov = g.porTarjeta.filter((r) => r.lines.length).sort((a, b) => b.totalPesos - a.totalPesos);
+  const recientes = [...state.movs].sort((a, b) => (b.actualizado || '').localeCompare(a.actualizado || '')).slice(0, 6);
+  return `
+    ${alerts.map((a) => `<div class="alert warn"><span class="ico">💵</span><div><b>Tenés ${money(a.usd, 'USD')} en la ${esc(a.card.nombre)}</b>
+      <span class="small muted">Vence ${a.estimado ? 'aprox. ' : ''}el ${a.vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${a.dias >= 0 ? ` (en ${a.dias} día${a.dias === 1 ? '' : 's'})` : ' (vencido)'}. Pagalo en dólares para que no se pesifique.</span></div></div>`).join('')}
+    ${heroBlock(g)}
+    <div class="section"><h2>Tarjetas</h2><button class="link" onclick="location.hash='#/tarjetas'">Ver todas</button></div>
+    <div class="cards-strip">${conMov.length ? conMov.map((r) => ccard(r.card, r)).join('') : '<div class="empty">No hay consumos para este resumen.</div>'}</div>
+    <div class="grid-2">
+      <div class="panel"><div class="section" style="margin-top:0"><h2>En qué se va</h2></div>${catBars(cats)}</div>
+      <div class="panel"><div class="section" style="margin-top:0"><h2>Próximos 12 meses</h2><span class="tiny muted">USD al oficial</span></div>${colChart(proj)}</div>
+    </div>
+    ${terminan.length ? `<div class="section"><h2>Terminan este mes</h2><span class="tiny muted">${terminan.length} compras pagan su última cuota</span></div>
+      <div class="list">${terminan.slice(0, ui.showTable.term ? 999 : 5).map((m) => movItem(m)).join('')}</div>
+      ${terminan.length > 5 ? `<button class="table-toggle" data-act="table" data-id="term">${ui.showTable.term ? 'Mostrar menos' : `Ver las ${terminan.length}`}</button>` : ''}` : ''}
+    <div class="section"><h2>Últimos cargados</h2><button class="link" onclick="location.hash='#/movimientos'">Ver todos</button></div>
+    <div class="list">${recientes.map((m) => movItem(m)).join('') || '<div class="empty">Todavía no hay movimientos.</div>'}</div>`;
+}
+
+function catBars(cats) {
+  if (!cats.length) return '<div class="empty">Sin gastos en este resumen.</div>';
+  let top = cats.slice(0, 8);
+  if (cats.length > 8) top = [...top, { nombre: 'Resto', total: cats.slice(8).reduce((a, c) => a + c.total, 0) }];
+  const max = Math.max(...top.map((c) => c.total), 1);
+  const total = cats.reduce((a, c) => a + c.total, 0);
+  const id = 'cat';
+  return `<div class="bars">${top.map((c) => `<div class="bar-row ${c.nombre === 'Resto' ? 'rest' : ''}" title="${esc(c.nombre)}: ${money(c.total)} (${Math.round(c.total / total * 100)}%)">
+      <span class="lbl">${esc(catOf(c.nombre).icono || '')} ${esc(c.nombre)}</span>
+      <span class="track"><span class="fill" style="width:${Math.max(0, c.total) / max * 100}%"></span></span>
+      <span class="val">${compact(c.total)}</span></div>`).join('')}</div>
+    <button class="table-toggle" data-act="table" data-id="${id}">${ui.showTable[id] ? 'Ocultar tabla' : 'Ver como tabla'}</button>
+    ${ui.showTable[id] ? `<table class="data"><tr><th>Categoría</th><th>Importe</th><th>%</th></tr>${cats.map((c) => `<tr><td>${esc(c.nombre)}</td><td class="num">${money(c.total)}</td><td>${Math.round(c.total / total * 100)}%</td></tr>`).join('')}</table>` : ''}`;
+}
+
+function colChart(proj) {
+  const W = 600, H = 210, padL = 8, padB = 24, padT = 10;
+  const max = Math.max(...proj.map((p) => p.pesos), 1);
+  const nice = niceMax(max);
+  const bw = (W - padL) / proj.length;
+  const y = (v) => H - padB - (v / nice) * (H - padB - padT);
+  const grid = [0.5, 1].map((f) => `<line class="grid" x1="0" x2="${W}" y1="${y(nice * f)}" y2="${y(nice * f)}"/><text x="${W}" y="${y(nice * f) - 4}" text-anchor="end">${compact(nice * f)}</text>`).join('');
+  const cols = proj.map((p, i) => {
+    const x = padL + i * bw + 3, w = bw - 6, top = y(Math.max(p.pesos, 0)), h = Math.max(H - padB - top, p.pesos > 0 ? 2 : 0);
+    const r = Math.min(4, w / 2, h);
+    const d = h > 0 ? `M${x},${H - padB} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${H - padB} Z` : '';
+    const [yy, mm] = p.ym.split('-');
+    return `<rect class="hit" x="${padL + i * bw}" y="0" width="${bw}" height="${H}" data-tip="${esc(M.ymLabel(p.ym))}|${esc(money(p.pesos))}|${esc(money(p.ars))} + ${esc(money(p.usd, 'USD'))}"/>
+      <path class="col ${i ? 'dimmed' : ''}" d="${d}"/>
+      <text x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${M.ymLabel(p.ym).slice(0, 3)}${mm === '01' ? ` ${yy.slice(2)}` : ''}</text>`;
+  }).join('');
+  const id = 'proj';
+  return `<div class="colchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Total comprometido por mes">${grid}${cols}</svg></div>
+    <button class="table-toggle" data-act="table" data-id="${id}">${ui.showTable[id] ? 'Ocultar tabla' : 'Ver como tabla'}</button>
+    ${ui.showTable[id] ? `<table class="data"><tr><th>Mes</th><th>Pesos</th><th>Dólares</th><th>Total</th></tr>${proj.map((p) => `<tr><td>${M.ymLabel(p.ym)}</td><td class="num">${money(p.ars)}</td><td class="num">${money(p.usd, 'USD')}</td><td class="num">${money(p.pesos)}</td></tr>`).join('')}</table>` : ''}`;
+}
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= v) return k * p;
+  return 10 * p;
+}
+
+function movItem(m, ym = ui.ym, opts = {}) {
+  const cat = catOf(m.categoria);
+  const cuota = M.cuotaDelMes(m, ym);
+  const n = M.cuotaN(m, ym);
+  let sub;
+  if (m.frecuencia === 'Mensual') sub = 'Débito mensual';
+  else if (m.frecuencia === 'Anual') sub = `Débito anual · ${M.ymLabel(m.primerResumen)}`;
+  else if (m.cuotas > 1) sub = n >= 1 && n <= m.cuotas ? `Cuota ${n} de ${m.cuotas}` : n < 1 ? `Empieza ${M.ymLabel(m.primerResumen)}` : `Terminó ${M.ymLabel(M.ultimoResumen(m))}`;
+  else sub = fecha(m.fecha) || 'Un pago';
+  const right = opts.total
+    ? `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${m.cuotas > 1 ? `${m.cuotas} × ${money(m.monto / m.cuotas, m.moneda, true)}` : esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`
+    : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
+  return `<button class="item ${M.isActive(m) ? '' : 'inactive'}" data-act="edit" data-id="${esc(m.id)}">
+    <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
+    <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${m.conciliado ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
+      <span class="t2">${esc(m.detalle && m.detalle !== '?' ? m.detalle + ' · ' : '')}${esc(sub)}</span></span>
+    <span class="right">${right}</span>
+  </button>`;
+}
+
+function viewTarjetas() {
+  const g = M.resumenGeneral(state, ui.ym);
+  const inactivas = state.cards.filter((c) => !c.activa);
+  return `<div class="page-title"><h1>Tarjetas</h1><span class="spacer"></span><button class="btn ghost" data-act="newCard">+ Tarjeta</button></div>
+    <div class="cards-grid">${g.porTarjeta.map((r) => ccard(r.card, r)).join('')}</div>
+    ${inactivas.length ? `<div class="section"><h2>Inactivas</h2></div><div class="cards-grid">${inactivas.map((c) => ccard(c, null)).join('')}</div>` : ''}`;
+}
+
+function viewTarjeta(id) {
+  const card = state.cards.find((c) => c.id === id);
+  if (!card) return '<div class="empty">No encontré esa tarjeta.</div>';
+  const r = M.resumenTarjeta(state, card.nombre, ui.ym);
+  const oficial = M.cotizacion(state.cots, 'Oficial');
+  const compras = r.lines.filter((l) => l.m.frecuencia === 'Única');
+  const debitos = r.lines.filter((l) => l.m.frecuencia !== 'Única');
+  const vto = M.fechaVto(card, ui.ym);
+  const totalDeb = debitos.reduce((a, l) => a + (l.m.moneda === 'USD' ? l.cuota * oficial : l.cuota), 0);
+  return `<div class="page-title"><button class="back" onclick="history.back()" aria-label="Volver">${I.back}</button><h1>${esc(card.nombre)}</h1>
+      <span class="spacer"></span><button class="btn ghost" data-act="editCard" data-id="${esc(card.id)}">Editar</button></div>
+    <div class="grid-2">
+      <div>${ccard(card, r, { big: true })}</div>
+      <div class="panel">
+        <dl class="kv-list">
+          <dt>Resumen</dt><dd>${M.ymLabel(ui.ym, true)}</dd>
+          <dt>Vencimiento</dt><dd>${vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${card.diaVencimiento ? '' : ' <span class="tiny muted">(estimado)</span>'}</dd>
+          <dt>En pesos</dt><dd class="num">${money(r.ars, 'ARS', true)}</dd>
+          <dt>En dólares</dt><dd class="num">${money(r.usd, 'USD')}${r.res?.pesificado ? ' <span class="badge warn">Pesificado</span>' : ''}</dd>
+          ${r.res?.pesificado ? `<dt>Pagado en pesos</dt><dd class="num">${money(r.usdEnPesos, 'ARS', true)}</dd><dt>Sobrecosto vs. oficial</dt><dd class="num" style="color:var(--critical)">${money(r.sobrecosto, 'ARS', true)}</dd>` : ''}
+          <dt>Total en pesos</dt><dd class="num">${money(r.totalPesos, 'ARS', true)}</dd>
+          <dt>Deuda futura</dt><dd class="num">${money(r.deudaArs)}${r.deudaUsd ? ' + ' + money(r.deudaUsd, 'USD') : ''}</dd>
+        </dl>
+        <label class="switch"><span><b>Resumen conciliado</b><br><span class="small muted">Lo controlaste contra el resumen del banco</span></span>
+          <input type="checkbox" data-act="concRes" data-card="${esc(card.nombre)}" ${r.res?.conciliado ? 'checked' : ''}></label>
+        ${r.usd > 0 || r.res?.pesificado ? `<button class="btn ${r.res?.pesificado ? 'ghost' : 'danger'} block" data-act="pesificar" data-card="${esc(card.nombre)}">${r.res?.pesificado ? 'Editar pesificación' : 'El banco lo pesificó'}</button>` : ''}
+        ${card.notas ? `<p class="small muted">${esc(card.notas)}</p>` : ''}
+      </div>
+    </div>
+    <div class="section"><h2>Compras y cuotas</h2><span class="tiny muted">${compras.length}</span></div>
+    <div class="list">${compras.map((l) => movItem(l.m, ui.ym, { noCard: true })).join('') || '<div class="empty">Sin compras en este resumen.</div>'}</div>
+    <div class="section"><h2>Débitos automáticos</h2><span class="tiny muted">${money(totalDeb)} este mes</span></div>
+    <div class="list">${debitos.map((l) => movItem(l.m, ui.ym, { noCard: true })).join('') || '<div class="empty">Sin débitos automáticos.</div>'}</div>`;
+}
+
+function filteredMovs() {
+  const f = ui.movFilter;
+  const qq = f.q.trim().toLowerCase();
+  return state.movs.filter((m) => {
+    if (f.tarjeta && m.tarjeta !== f.tarjeta) return false;
+    if (f.categoria && m.categoria !== f.categoria) return false;
+    if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym)) return false;
+    if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
+    if (f.vista === 'revisar' && !(m.notas || '').toLowerCase().includes('revisar') && m.detalle !== '?') return false;
+    if (qq && !`${m.comercio} ${m.detalle} ${m.notas} ${m.tarjeta}`.toLowerCase().includes(qq)) return false;
+    return true;
+  });
+}
+
+function viewMovimientos() {
+  const f = ui.movFilter;
+  const list = filteredMovs();
+  const recur = list.filter((m) => m.frecuencia !== 'Única');
+  const compras = list.filter((m) => m.frecuencia === 'Única').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const groups = new Map();
+  for (const m of compras) {
+    const k = m.fecha ? m.fecha.slice(0, 7) : 'sin';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(t)}</option>`;
+  return `<div class="page-title"><h1>Movimientos</h1><span class="spacer"></span><span class="muted small">${list.length}</span></div>
+    <div class="search">${I.search}<input class="input" id="movQ" placeholder="Buscar comercio, detalle o nota" value="${esc(f.q)}"></div>
+    <div class="filters">
+      <select class="input" data-filter="vista">${opt('vigentes', 'Vigentes en el mes', f.vista)}${opt('mes', 'Con cuota este mes', f.vista)}${opt('todos', 'Todos', f.vista)}${opt('revisar', 'Para revisar', f.vista)}</select>
+      <select class="input" data-filter="tarjeta">${opt('', 'Todas las tarjetas', f.tarjeta)}${M.activeCards(state).map((c) => opt(c.nombre, c.nombre, f.tarjeta)).join('')}</select>
+      <select class="input" data-filter="categoria">${opt('', 'Todas las categorías', f.categoria)}${state.cats.map((c) => opt(c.nombre, c.nombre, f.categoria)).join('')}</select>
+    </div>
+    <div class="list">
+      ${recur.length ? `<div class="group-h"><span>Débitos automáticos</span><span>${recur.length}</span></div>${recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
+      ${[...groups.entries()].map(([k, ms]) => `<div class="group-h"><span>${k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true)}</span><span>${ms.length}</span></div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
+      ${list.length ? '' : '<div class="empty"><span class="e-ico">🔍</span>No hay movimientos con estos filtros.</div>'}
+    </div>`;
+}
+
+function viewCuotas() {
+  const oficial = M.cotizacion(state.cots, 'Oficial');
+  const items = state.movs.filter((m) => M.isActive(m) && m.frecuencia === 'Única' && m.cuotas > 1 && M.cuotasRestantes(m, ui.ym) > 0)
+    .map((m) => ({ m, rest: M.cuotasRestantes(m, ui.ym), saldo: M.saldoRestante(m, ui.ym), fin: M.ultimoResumen(m) }))
+    .sort((a, b) => a.fin.localeCompare(b.fin));
+  const totArs = items.filter((x) => x.m.moneda === 'ARS').reduce((a, x) => a + x.saldo, 0);
+  const totUsd = items.filter((x) => x.m.moneda === 'USD').reduce((a, x) => a + x.saldo, 0);
+  const proj = M.proyeccion(state, M.ymAdd(ui.ym, 1), 6);
+  const libera = items.filter((x) => x.fin === ui.ym || M.ymIndex(x.fin) === M.ymIndex(ui.ym) + 1);
+  return `<div class="page-title"><h1>Cuotas pendientes</h1></div>
+    <div class="totals">
+      <div class="stat"><span>Deuda en cuotas (después de ${M.ymLabel(ui.ym)})</span><b class="num">${money(totArs + totUsd * oficial)}</b></div>
+      <div class="stat"><span>Compras en curso</span><b class="num">${items.length}</b></div>
+      <div class="stat"><span>Terminan en los próximos 2 meses</span><b class="num">${libera.length}</b></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><div class="section" style="margin-top:0"><h2>Lo que ya está comprometido</h2><span class="tiny muted">Próximos 6 resúmenes</span></div>${colChart(proj)}</div>
+    <div class="section"><h2>Por fecha de fin</h2></div>
+    <div class="list">${items.map(({ m, rest, saldo, fin }) => {
+      const n = Math.max(0, M.cuotaN(m, ui.ym));
+      const pct = Math.min(100, (n / m.cuotas) * 100);
+      const cat = catOf(m.categoria);
+      return `<button class="item" data-act="edit" data-id="${esc(m.id)}">
+        <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color)} 18%, transparent)">${esc(cat.icono || '•')}</span>
+        <span class="main"><span class="t1">${esc(m.comercio)}${m.detalle && m.detalle !== '?' ? ` · <span class="muted">${esc(m.detalle)}</span>` : ''}</span>
+          <span class="t2">${esc(shortCard(m.tarjeta))} · cuota ${n} de ${m.cuotas} · termina ${M.ymLabel(fin)}</span>
+          <span class="progress"><i style="width:${pct}%"></i></span></span>
+        <span class="right"><b class="num">${money(saldo, m.moneda)}</b><span class="tiny muted">${rest} restante${rest === 1 ? '' : 's'}</span></span>
+      </button>`;
+    }).join('') || '<div class="empty"><span class="e-ico">🎉</span>No quedan cuotas pendientes.</div>'}</div>`;
+}
+
+function viewMas() {
+  const cfg = store.getConfig();
+  const abiertos = state.reclamos.filter((r) => r.estado !== 'Cerrado');
+  const cots = ['Oficial', 'Tarjeta', 'Blue', 'Bolsa', 'Contado con liquidación'].map((n) => state.cots.find((c) => c.nombre === n)).filter(Boolean);
+  const fechaCot = state.cots.find((c) => c.nombre === 'Oficial')?.fecha;
+  return `<div class="page-title"><h1>Más</h1></div>
+    <div class="grid-2">
+      <div class="panel">
+        <div class="section" style="margin-top:0"><h2>Dólar</h2><button class="link" data-act="refreshCot">Actualizar</button></div>
+        <dl class="kv-list">${cots.map((c) => `<dt>${esc(c.nombre)}</dt><dd class="num">${money(Number(c.venta), 'ARS', true)}</dd>`).join('')}</dl>
+        <p class="tiny muted">${fechaCot ? `Actualizado: ${esc(new Date(fechaCot).toLocaleString('es-AR'))}` : ''} · Fuente: dolarapi.com</p>
+      </div>
+      <div class="panel">
+        <div class="section" style="margin-top:0"><h2>Reclamos y reintegros</h2><button class="link" data-act="newRec">+ Nuevo</button></div>
+        ${abiertos.length ? abiertos.map((r) => `<button class="item" style="padding:10px 0" data-act="editRec" data-id="${esc(r.id)}"><span class="main"><span class="t1">${esc(r.producto)}</span><span class="t2">${esc(r.tarjeta)} · ${esc(r.motivo)}</span></span><span class="right"><b class="num">${money(r.monto - r.reintegrado, r.moneda)}</b><span class="tiny muted">pendiente</span></span></button>`).join('') : '<p class="muted small">No hay reclamos abiertos.</p>'}
+        <button class="table-toggle" data-act="table" data-id="recs">${ui.showTable.recs ? 'Ocultar cerrados' : `Ver todos (${state.reclamos.length})`}</button>
+        ${ui.showTable.recs ? state.reclamos.filter((r) => r.estado === 'Cerrado').map((r) => `<button class="item" style="padding:8px 0" data-act="editRec" data-id="${esc(r.id)}"><span class="main"><span class="t1 small">${esc(r.producto)}</span><span class="t2">${esc(r.tarjeta)} · ${esc(fecha(r.fecha))}</span></span><span class="right small num">${money(r.monto, r.moneda)}</span></button>`).join('') : ''}
+      </div>
+      <div class="panel">
+        <div class="section" style="margin-top:0"><h2>Cuenta y planilla</h2></div>
+        <p class="small muted">${state.demo ? 'Modo de ejemplo activo.' : S.isSignedIn() ? 'Conectado con Google.' : 'Sin sesión de Google.'} ${store.pendingCount() ? `${store.pendingCount()} cambio(s) esperando para subir.` : ''}</p>
+        ${cfg.sheetId ? `<p><a href="https://docs.google.com/spreadsheets/d/${esc(cfg.sheetId)}/edit" target="_blank" rel="noopener">Abrir la planilla en Google Sheets ↗</a></p>` : ''}
+        <div class="field"><label>Client ID de Google</label><input class="input" id="cfgClient" value="${esc(cfg.clientId)}"></div>
+        <div class="field"><label>Planilla (link o ID)</label><input class="input" id="cfgSheet" value="${esc(cfg.sheetId)}"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn primary" data-act="saveConfig">Guardar y conectar</button>
+          ${S.isSignedIn() ? '<button class="btn ghost" data-act="logout">Cerrar sesión</button>' : ''}
+          ${state.demo ? '<button class="btn ghost" data-act="exitDemo">Salir del ejemplo</button>' : '<button class="btn ghost" data-act="demo">Ver ejemplo</button>'}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="section" style="margin-top:0"><h2>Avisos</h2></div>
+        <p class="small muted">La app te avisa al abrirla si tenés saldo en dólares cerca del vencimiento. Cargá el día de vencimiento de cada tarjeta para que la fecha sea exacta.</p>
+        <button class="btn ghost" data-act="notif">${'Notification' in window && Notification.permission === 'granted' ? 'Notificaciones activadas ✓' : 'Activar notificaciones'}</button>
+        <div class="section"><h2>Atajos</h2></div>
+        <p class="small muted">En Windows: <b>N</b> carga un gasto, <b>←</b> y <b>→</b> cambian de mes.</p>
+      </div>
+    </div>`;
+}
+
+// ---------- tooltips del gráfico ----------
+function afterRender() {
+  $$('.colchart').forEach((box) => {
+    let tip = null;
+    box.addEventListener('mousemove', (e) => {
+      const t = e.target.closest('.hit');
+      if (!t) { tip?.remove(); tip = null; return; }
+      const [a, b, c] = t.dataset.tip.split('|');
+      if (!tip) { tip = document.createElement('div'); tip.className = 'tooltip'; box.appendChild(tip); }
+      tip.innerHTML = `<b>${a}</b>${b}<br><span class="muted">${c}</span>`;
+      const r = box.getBoundingClientRect();
+      tip.style.left = `${Math.min(Math.max(e.clientX - r.left, 80), r.width - 80)}px`;
+      tip.style.top = `${e.clientY - r.top}px`;
+    });
+    box.addEventListener('mouseleave', () => { tip?.remove(); tip = null; });
+  });
+  const q = $('#movQ');
+  if (q) q.addEventListener('input', () => { ui.movFilter.q = q.value; const pos = q.selectionStart; render(); const n = $('#movQ'); n.focus(); n.setSelectionRange(pos, pos); });
+}
+
+// ---------- hojas modales ----------
+function openSheet(html, onMount) {
+  const layer = $('#layer');
+  layer.innerHTML = `<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  const bd = $('.backdrop', layer), sh = $('.sheet', layer);
+  requestAnimationFrame(() => { bd.classList.add('show'); sh.classList.add('show'); });
+  bd.addEventListener('click', closeSheet);
+  onMount?.(sh);
+  history.pushState({ sheet: true }, '');
+}
+function closeSheet(fromPop) {
+  const layer = $('#layer');
+  if (!layer.innerHTML) return;
+  $('.backdrop', layer)?.classList.remove('show');
+  $('.sheet', layer)?.classList.remove('show');
+  setTimeout(() => { layer.innerHTML = ''; }, 220);
+  if (fromPop !== true && history.state?.sheet) history.back();
+}
+window.addEventListener('popstate', () => { if ($('#layer').innerHTML) closeSheet(true); });
+
+let toastTimer;
+function toast(msg, action) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
+  if (action) $('button', t).onclick = () => { action.fn(); t.classList.remove('show'); };
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ---------- carga rápida / edición ----------
+const TIPO_OPTS = [
+  ['compra', 'Compra', { tipo: 'Compra', frecuencia: 'Única' }],
+  ['mensual', 'Débito mensual', { tipo: 'Débito automático', frecuencia: 'Mensual' }],
+  ['anual', 'Débito anual', { tipo: 'Débito automático', frecuencia: 'Anual' }],
+  ['reintegro', 'Reintegro', { tipo: 'Reintegro', frecuencia: 'Única' }],
+];
+const tipoKey = (m) => m.frecuencia === 'Mensual' ? 'mensual' : m.frecuencia === 'Anual' ? 'anual' : (m.tipo === 'Reintegro' || m.tipo === 'Contracargo' || m.tipo === 'Saldo a favor') ? 'reintegro' : 'compra';
+
+function openMovForm(existing) {
+  const cards = M.activeCards(state);
+  const lastCard = localStorage.getItem('gtc.lastCard');
+  const isNew = !existing;
+  const f = existing ? { ...existing } : {
+    fecha: M.todayISO(), tarjeta: cards.find((c) => c.nombre === lastCard)?.nombre || cards[0]?.nombre || '',
+    comercio: '', detalle: '', categoria: '', tipo: 'Compra', frecuencia: 'Única', moneda: 'ARS', monto: '', cuotas: 1,
+    primerResumen: '', conciliado: false, estado: 'Activo', notas: '',
+  };
+  let manualPrimer = !isNew;
+  let manualCat = !isNew;
+  const sug = store.comercioSugerencias();
+  const montoStr = existing ? String(Math.abs(existing.monto)).replace('.', ',') : '';
+  const cuotaOpts = [1, 3, 6, 9, 12, 18, 24];
+
+  openSheet(`
+    <h3>${isNew ? 'Nuevo gasto' : 'Editar movimiento'}</h3>
+    <div class="field">
+      <div class="amount-box"><span class="cur" id="fCurSym">${f.moneda === 'USD' ? 'US$' : '$'}</span>
+        <input id="fMonto" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(montoStr)}" aria-label="Monto total">
+        <div class="seg" id="fMoneda"><button type="button" data-v="ARS" class="${f.moneda === 'ARS' ? 'on' : ''}">ARS</button><button type="button" data-v="USD" class="${f.moneda === 'USD' ? 'on' : ''}">USD</button></div>
+      </div>
+      <div class="hint" id="fHint"></div>
+    </div>
+    <div class="field"><label>Comercio</label><input class="input" id="fComercio" autocomplete="off" value="${esc(f.comercio)}" placeholder="Ej.: MERCADOPAGO, CARREFOUR…"><div class="suggest" id="fSug"></div></div>
+    <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div></div>
+    <div class="field"><label>Tipo</label><div class="seg full" id="fTipo">${TIPO_OPTS.map(([k, t]) => `<button type="button" data-v="${k}" class="${tipoKey(f) === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div class="field" id="fCuotasWrap"><label>Cuotas</label><div class="chip-row" id="fCuotas">${cuotaOpts.map((n) => `<button type="button" class="chip ${Number(f.cuotas) === n ? 'on' : ''}" data-v="${n}">${n === 1 ? '1 pago' : n}</button>`).join('')}
+      <input class="input" id="fCuotasOtro" inputmode="numeric" placeholder="Otra" style="width:80px;padding:7px 10px" value="${cuotaOpts.includes(Number(f.cuotas)) ? '' : esc(f.cuotas)}"></div></div>
+    <div class="field"><label>Categoría</label><div class="chip-row wrap" id="fCat">${state.cats.map((c) => `<button type="button" class="chip ${c.nombre === f.categoria ? 'on' : ''}" data-v="${esc(c.nombre)}">${esc(c.icono)} ${esc(c.nombre)}</button>`).join('')}</div></div>
+    <details class="more" ${isNew ? '' : 'open'}><summary>Más datos</summary>
+      <div class="row2">
+        <div class="field"><label>Fecha</label><input class="input" type="date" id="fFecha" value="${esc(f.fecha)}"></div>
+        <div class="field"><label id="fPrimerLbl">Primer resumen</label><input class="input" type="month" id="fPrimer" value="${esc(f.primerResumen)}"></div>
+      </div>
+      <div class="field"><label>Detalle</label><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"></div>
+      <div class="row2">
+        <div class="field"><label>Estado</label><select class="input" id="fEstado">${M.ESTADOS.map((e) => `<option ${e === f.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+        <div class="field"><label>Tipo contable</label><select class="input" id="fTipoExt">${M.TIPOS.map((e) => `<option ${e === f.tipo ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+      </div>
+      <label class="switch"><span>Conciliado con el resumen</span><input type="checkbox" id="fConc" ${f.conciliado ? 'checked' : ''}></label>
+      <div class="field"><label>Notas</label><textarea class="input" id="fNotas" rows="2">${esc(f.notas)}</textarea></div>
+    </details>
+    <div class="actions">
+      ${isNew ? '<button class="btn ghost" id="fSaveOther">Guardar y otro</button>' : '<button class="btn danger" id="fDelete">Eliminar</button>'}
+      <button class="btn primary" id="fSave">Guardar</button>
+    </div>`, (sh) => {
+    const monto = $('#fMonto', sh);
+    if (isNew) setTimeout(() => monto.focus(), 250);
+
+    const refresh = () => {
+      const tk = $('#fTipo .on', sh)?.dataset.v || 'compra';
+      $('#fCuotasWrap', sh).classList.toggle('hidden', tk === 'mensual' || tk === 'anual');
+      $('#fPrimerLbl', sh).textContent = tk === 'compra' || tk === 'reintegro' ? 'Primer resumen' : 'Primer débito (resumen)';
+      const card = cardOf(f.tarjeta);
+      if (!manualPrimer && f.fecha) $('#fPrimer', sh).value = M.primerResumenPara(f.fecha, card);
+      const v = parseMonto(monto.value), n = Number(f.cuotas) || 1;
+      const cur = f.moneda;
+      const primer = $('#fPrimer', sh).value;
+      let h = '';
+      if (!isNaN(v) && v > 0) {
+        if (tk === 'compra' && n > 1) h = `${n} cuotas de <b>${money(v / n, cur, true)}</b> · `;
+        if (tk === 'mensual') h = 'Se repite todos los meses · ';
+        if (tk === 'anual') h = 'Se repite una vez por año · ';
+      }
+      if (primer) h += `${tk === 'compra' && n > 1 ? 'Primera cuota' : 'Entra'} en el resumen de <b>${M.ymLabel(primer, true)}</b>`;
+      $('#fHint', sh).innerHTML = h;
+    };
+
+    $('#fMoneda', sh).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      f.moneda = b.dataset.v;
+      $$('#fMoneda button', sh).forEach((x) => x.classList.toggle('on', x === b));
+      $('#fCurSym', sh).textContent = f.moneda === 'USD' ? 'US$' : '$';
+      refresh();
+    });
+    const pick = (sel, key, cast = (x) => x) => $(sel, sh).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      f[key] = cast(b.dataset.v);
+      $$(`${sel} button`, sh).forEach((x) => x.classList.toggle('on', x === b));
+      if (key === 'cuotas') $('#fCuotasOtro', sh).value = '';
+      if (key === 'categoria') manualCat = true;
+      refresh();
+    });
+    pick('#fTarjeta', 'tarjeta');
+    pick('#fCuotas', 'cuotas', Number);
+    pick('#fCat', 'categoria');
+    $('#fTipo', sh).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      $$('#fTipo button', sh).forEach((x) => x.classList.toggle('on', x === b));
+      const opt = TIPO_OPTS.find((o) => o[0] === b.dataset.v)[2];
+      Object.assign(f, opt);
+      $('#fTipoExt', sh).value = f.tipo;
+      if (f.frecuencia !== 'Única') f.cuotas = 1;
+      refresh();
+    });
+    $('#fCuotasOtro', sh).addEventListener('input', (e) => {
+      const n = parseInt(e.target.value, 10);
+      if (n > 0) { f.cuotas = n; $$('#fCuotas button', sh).forEach((x) => x.classList.remove('on')); }
+      refresh();
+    });
+    monto.addEventListener('input', refresh);
+    $('#fFecha', sh).addEventListener('change', (e) => { f.fecha = e.target.value; refresh(); });
+    $('#fPrimer', sh).addEventListener('change', () => { manualPrimer = true; refresh(); });
+
+    const com = $('#fComercio', sh);
+    const showSug = () => {
+      const v = com.value.trim().toUpperCase();
+      const list = (v ? sug.filter((s) => s.comercio.toUpperCase().includes(v) && s.comercio.toUpperCase() !== v) : sug).slice(0, 6);
+      $('#fSug', sh).innerHTML = list.map((s) => `<button type="button" class="chip" data-v="${esc(s.comercio)}">${esc(s.comercio)}</button>`).join('');
+    };
+    const applySug = (name) => {
+      const s = sug.find((x) => x.comercio.toUpperCase() === name.toUpperCase());
+      if (s && !manualCat && s.categoria) {
+        f.categoria = s.categoria;
+        $$('#fCat button', sh).forEach((x) => x.classList.toggle('on', x.dataset.v === s.categoria));
+      }
+    };
+    com.addEventListener('input', showSug);
+    com.addEventListener('change', () => applySug(com.value));
+    $('#fSug', sh).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      com.value = b.dataset.v; applySug(b.dataset.v); showSug();
+    });
+    showSug();
+    refresh();
+
+    const collect = () => {
+      let v = parseMonto(monto.value);
+      if (isNaN(v) || v === 0) { monto.focus(); toast('Ingresá el monto'); return null; }
+      if (!f.tarjeta) { toast('Elegí una tarjeta'); return null; }
+      const tipo = $('#fTipoExt', sh).value;
+      if ((tipo === 'Reintegro' || tipo === 'Contracargo' || tipo === 'Saldo a favor') && v > 0) v = -v;
+      if (!(tipo === 'Reintegro' || tipo === 'Contracargo' || tipo === 'Saldo a favor')) v = Math.abs(v);
+      return {
+        ...f, monto: Math.round(v * 100) / 100, tipo,
+        comercio: com.value.trim().toUpperCase(), detalle: $('#fDetalle', sh).value.trim(),
+        fecha: $('#fFecha', sh).value, primerResumen: $('#fPrimer', sh).value || M.primerResumenPara(f.fecha || M.todayISO(), cardOf(f.tarjeta)),
+        estado: $('#fEstado', sh).value, conciliado: $('#fConc', sh).checked, notas: $('#fNotas', sh).value.trim(),
+        categoria: f.categoria || 'Otros', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
+      };
+    };
+    const save = (again) => {
+      const m = collect(); if (!m) return;
+      store.saveMov(m);
+      if (again) {
+        closeSheet();
+        setTimeout(() => openMovForm(), 260);
+        toast('Guardado');
+      } else {
+        closeSheet();
+        toast(isNew ? 'Gasto guardado' : 'Cambios guardados');
+      }
+    };
+    $('#fSave', sh).addEventListener('click', () => save(false));
+    $('#fSaveOther', sh)?.addEventListener('click', () => save(true));
+    $('#fDelete', sh)?.addEventListener('click', () => {
+      const backup = { ...existing };
+      store.deleteMov(existing.id);
+      closeSheet();
+      toast('Movimiento eliminado', { label: 'Deshacer', fn: () => store.saveMov(backup) });
+    });
+    sh.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing) { e.preventDefault(); save(false); }
+      if (e.key === 'Escape') closeSheet();
+    });
+  });
+}
+
+function openPesificar(cardName) {
+  const r = M.resumenTarjeta(state, cardName, ui.ym);
+  const oficial = M.cotizacion(state.cots, 'Oficial');
+  const tarjeta = M.cotizacion(state.cots, 'Tarjeta');
+  const usd = r.usd;
+  openSheet(`<h3>Saldo en dólares pesificado</h3>
+    <p class="muted small">${esc(cardName)} · resumen ${M.ymLabel(ui.ym, true)} · <b>${money(usd, 'USD')}</b></p>
+    <div class="row2">
+      <div class="field"><label>Cotización aplicada</label><input class="input" id="pCot" inputmode="decimal" value="${String(r.res?.cotizacion || tarjeta).replace('.', ',')}"></div>
+      <div class="field"><label>O monto real cobrado (ARS)</label><input class="input" id="pReal" inputmode="decimal" value="${r.res?.montoReal ? String(r.res.montoReal).replace('.', ',') : ''}" placeholder="Opcional"></div>
+    </div>
+    <div class="panel" style="padding:14px"><dl class="kv-list">
+      <dt>Te hubiera costado (oficial)</dt><dd class="num" id="pOf">${money(usd * oficial, 'ARS', true)}</dd>
+      <dt>Te cuesta pesificado</dt><dd class="num" id="pPes"></dd>
+      <dt>Sobrecosto</dt><dd class="num" id="pSob" style="color:var(--critical)"></dd></dl></div>
+    <div class="actions">${r.res?.pesificado ? '<button class="btn ghost" id="pUndo">Quitar pesificación</button>' : ''}<button class="btn primary" id="pSave">Guardar</button></div>`, (sh) => {
+    const calc = () => {
+      const cot = parseMonto($('#pCot', sh).value) || 0, real = parseMonto($('#pReal', sh).value);
+      const pes = !isNaN(real) && real > 0 ? real : usd * cot;
+      $('#pPes', sh).textContent = money(pes, 'ARS', true);
+      $('#pSob', sh).textContent = money(pes - usd * oficial, 'ARS', true);
+    };
+    sh.addEventListener('input', calc); calc();
+    $('#pSave', sh).addEventListener('click', () => {
+      const real = parseMonto($('#pReal', sh).value);
+      store.saveResumen(cardName, ui.ym, { pesificado: true, cotizacion: parseMonto($('#pCot', sh).value) || tarjeta, montoReal: !isNaN(real) && real > 0 ? real : '' });
+      closeSheet(); toast('Pesificación registrada');
+    });
+    $('#pUndo', sh)?.addEventListener('click', () => { store.saveResumen(cardName, ui.ym, { pesificado: false, montoReal: '', cotizacion: '' }); closeSheet(); });
+  });
+}
+
+function openCardForm(card) {
+  const c = card ? { ...card } : { nombre: '', red: 'Visa', banco: '', last4: '', adicionales: '', diaCierre: '', diaVencimiento: '', color: '#1565C0', notas: '', activa: true, orden: state.cards.length + 1 };
+  openSheet(`<h3>${card ? 'Editar tarjeta' : 'Nueva tarjeta'}</h3>
+    <div class="row2"><div class="field"><label>Banco</label><input class="input" id="cBanco" value="${esc(c.banco)}"></div>
+      <div class="field"><label>Red</label><select class="input" id="cRed">${['Visa', 'Master', 'Amex', 'Naranja', 'Cabal'].map((r) => `<option ${r === c.red ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
+    <div class="row2"><div class="field"><label>Últimos 4</label><input class="input" id="cLast4" inputmode="numeric" maxlength="4" value="${esc(c.last4)}"></div>
+      <div class="field"><label>Color</label><input class="input" type="color" id="cColor" value="${esc(c.color || '#1565c0')}" style="height:46px;padding:4px"></div></div>
+    <div class="row2"><div class="field"><label>Día de cierre</label><input class="input" id="cCierre" inputmode="numeric" placeholder="${M.DEFAULT_CIERRE}" value="${esc(c.diaCierre)}"></div>
+      <div class="field"><label>Día de vencimiento</label><input class="input" id="cVto" inputmode="numeric" placeholder="${M.DEFAULT_VTO}" value="${esc(c.diaVencimiento)}"></div></div>
+    <div class="field"><label>Adicionales</label><input class="input" id="cAdic" value="${esc(c.adicionales)}" placeholder="Ej.: Flor 9569"></div>
+    <div class="field"><label>Notas</label><textarea class="input" id="cNotas" rows="2">${esc(c.notas)}</textarea></div>
+    <label class="switch"><span>Activa</span><input type="checkbox" id="cActiva" ${c.activa ? 'checked' : ''}></label>
+    ${card ? '<p class="tiny muted">El nombre de la tarjeta no se cambia desde la app porque los movimientos lo usan para vincularse. Si querés renombrarla, hacelo en la planilla con Buscar y reemplazar.</p>' : ''}
+    <div class="actions"><button class="btn primary" id="cSave">Guardar</button></div>`, (sh) => {
+    $('#cSave', sh).addEventListener('click', () => {
+      const v = (id) => $(id, sh).value.trim();
+      Object.assign(c, { banco: v('#cBanco'), red: v('#cRed'), last4: v('#cLast4'), color: v('#cColor'), diaCierre: Number(v('#cCierre')) || '',
+        diaVencimiento: Number(v('#cVto')) || '', adicionales: v('#cAdic'), notas: v('#cNotas'), activa: $('#cActiva', sh).checked });
+      if (!card) c.nombre = `${c.red === 'Naranja' ? '' : c.red + ' '}${c.banco} ${c.last4}`.trim();
+      if (!c.banco || !c.last4) { toast('Completá banco y últimos 4'); return; }
+      store.saveCard(c); closeSheet(); toast('Tarjeta guardada');
+    });
+  });
+}
+
+function openRecForm(rec) {
+  const r = rec ? { ...rec } : { fecha: M.todayISO(), tarjeta: M.activeCards(state)[0]?.nombre || '', producto: '', motivo: '', moneda: 'ARS', monto: '', reintegrado: 0, estado: 'Abierto', notas: '', movimientoId: '' };
+  openSheet(`<h3>${rec ? 'Reclamo' : 'Nuevo reclamo'}</h3>
+    <div class="field"><label>Comercio o producto</label><input class="input" id="rProd" value="${esc(r.producto)}"></div>
+    <div class="row2"><div class="field"><label>Tarjeta</label><select class="input" id="rTar">${[...new Set([r.tarjeta, ...state.cards.map((c) => c.nombre)])].filter(Boolean).map((n) => `<option ${n === r.tarjeta ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+      <div class="field"><label>Fecha</label><input class="input" type="date" id="rFecha" value="${esc(r.fecha)}"></div></div>
+    <div class="field"><label>Motivo</label><input class="input" id="rMot" value="${esc(r.motivo)}" placeholder="Fraude, compra cancelada, cobro duplicado…"></div>
+    <div class="row2"><div class="field"><label>Monto reclamado</label><input class="input" id="rMonto" inputmode="decimal" value="${esc(String(r.monto).replace('.', ','))}"></div>
+      <div class="field"><label>Reintegrado</label><input class="input" id="rReint" inputmode="decimal" value="${esc(String(r.reintegrado).replace('.', ','))}"></div></div>
+    <div class="row2"><div class="field"><label>Moneda</label><select class="input" id="rMon"><option ${r.moneda === 'ARS' ? 'selected' : ''}>ARS</option><option ${r.moneda === 'USD' ? 'selected' : ''}>USD</option></select></div>
+      <div class="field"><label>Estado</label><select class="input" id="rEst"><option ${r.estado !== 'Cerrado' ? 'selected' : ''}>Abierto</option><option ${r.estado === 'Cerrado' ? 'selected' : ''}>Cerrado</option></select></div></div>
+    <div class="field"><label>Notas</label><textarea class="input" id="rNotas" rows="3">${esc(r.notas)}</textarea></div>
+    <div class="actions"><button class="btn primary" id="rSave">Guardar</button></div>`, (sh) => {
+    $('#rSave', sh).addEventListener('click', () => {
+      const v = (id) => $(id, sh).value.trim();
+      Object.assign(r, { producto: v('#rProd'), tarjeta: v('#rTar'), fecha: v('#rFecha'), motivo: v('#rMot'), monto: parseMonto(v('#rMonto')) || 0,
+        reintegrado: parseMonto(v('#rReint')) || 0, moneda: v('#rMon'), estado: v('#rEst'), notas: v('#rNotas') });
+      store.saveReclamo(r); closeSheet(); toast('Reclamo guardado');
+    });
+  });
+}
+
+// ---------- eventos ----------
+function parseSheetId(s) {
+  const m = String(s).match(/\/d\/([a-zA-Z0-9-_]+)/);
+  return m ? m[1] : String(s).trim();
+}
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'ym') { ui.ym = M.ymAdd(ui.ym, Number(el.dataset.k)); render(); }
+  else if (act === 'theme') {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t; localStorage.setItem('gtc.theme', t);
+    $('meta[name=theme-color]').content = t === 'dark' ? '#0b0f17' : '#f3f5f9';
+    render();
+  } else if (act === 'sync') { await store.sync({ interactive: state.needsLogin }); }
+  else if (act === 'login') { await connect(); }
+  else if (act === 'logout') { S.signOut(); state.needsLogin = true; render(); }
+  else if (act === 'edit') { const m = state.movs.find((x) => x.id === el.dataset.id); if (m) openMovForm(m); }
+  else if (act === 'table') { ui.showTable[el.dataset.id] = !ui.showTable[el.dataset.id]; render(); }
+  else if (act === 'pesificar') openPesificar(el.dataset.card);
+  else if (act === 'editCard') openCardForm(state.cards.find((c) => c.id === el.dataset.id));
+  else if (act === 'newCard') openCardForm(null);
+  else if (act === 'newRec') openRecForm(null);
+  else if (act === 'editRec') openRecForm(state.reclamos.find((r) => r.id === el.dataset.id));
+  else if (act === 'refreshCot') {
+    try { await store.refreshCotizaciones(); toast('Cotizaciones actualizadas'); } catch (err) { toast(err.message); }
+  } else if (act === 'demo') { store.setConfig({ demo: true }); store.startDemo(); location.hash = '#/'; render(); }
+  else if (act === 'exitDemo') { store.setConfig({ demo: false }); location.reload(); }
+  else if (act === 'saveConfig') {
+    const clientId = $('#cfgClient').value.trim(), sheetId = parseSheetId($('#cfgSheet').value);
+    if (!clientId || !sheetId) { toast('Completá el Client ID y la planilla'); return; }
+    store.setConfig({ clientId, sheetId, demo: false });
+    if (state.demo) { location.reload(); return; }
+    await connect();
+  } else if (act === 'notif') {
+    if (!('Notification' in window)) { toast('Este navegador no permite notificaciones'); return; }
+    const p = await Notification.requestPermission();
+    toast(p === 'granted' ? 'Listo, te aviso de los vencimientos en dólares' : 'No se activaron las notificaciones');
+    render();
+  }
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.dataset.filter) { ui.movFilter[el.dataset.filter] = el.value; render(); }
+  if (el.dataset.act === 'concRes') { store.saveResumen(el.dataset.card, ui.ym, { conciliado: el.checked }); toast(el.checked ? 'Resumen marcado como conciliado' : 'Conciliación quitada'); }
+});
+
+$('#fab').addEventListener('click', () => openMovForm());
+document.addEventListener('keydown', (e) => {
+  if ($('#layer').innerHTML || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (e.key === 'n' || e.key === 'N' || e.key === '+') { e.preventDefault(); if (store.isConfigured()) openMovForm(); }
+  if (e.key === 'ArrowLeft') { ui.ym = M.ymAdd(ui.ym, -1); render(); }
+  if (e.key === 'ArrowRight') { ui.ym = M.ymAdd(ui.ym, 1); render(); }
+});
+window.addEventListener('hashchange', render);
+window.addEventListener('resize', () => renderChrome());
+
+async function connect() {
+  const cfg = store.getConfig();
+  try {
+    await S.initAuth(cfg.clientId);
+    await S.signIn(true);
+    await store.sync();
+    render();
+  } catch (err) { toast(err.message); }
+}
+
+// Aviso del sistema (una vez por día) si hay saldo en USD cerca del vencimiento.
+function notifyUsd() {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const key = `gtc.notif.${M.todayISO()}`;
+  if (localStorage.getItem(key)) return;
+  const al = M.alertasUsd(state, M.currentResumen()).filter((a) => a.dias >= 0 && a.dias <= 5);
+  if (!al.length) return;
+  const body = al.map((a) => `${money(a.usd, 'USD')} en ${a.card.nombre}, vence el ${a.vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })}`).join('\n');
+  navigator.serviceWorker?.ready.then((reg) => reg.showNotification('Saldo en dólares por vencer', { body, icon: 'icons/icon-192.png', tag: 'usd' }))
+    .catch(() => new Notification('Saldo en dólares por vencer', { body }));
+  localStorage.setItem(key, '1');
+}
+
+// ---------- arranque ----------
+async function boot() {
+  // Link de configuración: ?client=...&sheet=... guarda los datos en este dispositivo y limpia la URL.
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('client') || qs.get('sheet')) {
+    store.setConfig({ ...(qs.get('client') ? { clientId: qs.get('client') } : {}), ...(qs.get('sheet') ? { sheetId: parseSheetId(qs.get('sheet')) } : {}), demo: false });
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+  store.subscribe(() => { render(); notifyUsd(); });
+  const cfg = store.getConfig();
+  if (new URLSearchParams(location.search).has('nuevo') && store.isConfigured()) setTimeout(() => openMovForm(), 300);
+  if (cfg.demo) { store.startDemo(); return; }
+  store.loadCache();
+  render();
+  if (cfg.clientId && cfg.sheetId) {
+    try { await S.initAuth(cfg.clientId); } catch (err) { state.error = err.message; }
+    if (!S.isSignedIn()) state.needsLogin = true;
+    await store.sync();
+    setInterval(() => { if (document.visibilityState === 'visible' && !state.needsLogin) store.sync(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !state.needsLogin) store.sync(); });
+    window.addEventListener('online', () => store.sync());
+  }
+}
+boot();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

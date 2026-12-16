@@ -1,0 +1,191 @@
+// Estado local, caché sin conexión y cola de cambios pendientes de subir a la planilla.
+import * as M from './model.js';
+import * as S from './sheets.js';
+import { demoData } from './demo.js';
+
+const CACHE_KEY = 'gtc.cache.v1';
+const QUEUE_KEY = 'gtc.queue.v1';
+const CFG_KEY = 'gtc.config.v1';
+
+const listeners = new Set();
+export const state = {
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [],
+  lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
+};
+let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+
+export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = () => listeners.forEach((fn) => fn(state));
+export const pendingCount = () => queue.length;
+
+export function getConfig() {
+  const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+  const base = window.GTC_CONFIG || {};
+  return { clientId: saved.clientId || base.clientId || '', sheetId: saved.sheetId || base.sheetId || '', demo: !!saved.demo };
+}
+export function setConfig(patch) {
+  const cfg = { ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}'), ...patch };
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+}
+export const isConfigured = () => { const c = getConfig(); return !!(c.clientId && c.sheetId) || c.demo; };
+
+// ---------- carga ----------
+function ingest(raw) {
+  state.cards = raw.cards.map((r) => M.normCard(M.rowToObj(M.CARD_COLS, r))).filter((c) => c.nombre);
+  state.movs = raw.movs.map((r) => M.normMov(M.rowToObj(M.MOV_COLS, r))).filter((m) => m.id).map((m) => {
+    if (!m.primerResumen) m.primerResumen = m.fecha ? M.primerResumenPara(m.fecha, state.cards.find((c) => c.nombre === m.tarjeta)) : M.currentResumen();
+    return m;
+  });
+  state.resumenes = raw.resumenes.map((r) => M.normRes(M.rowToObj(M.RES_COLS, r))).filter((r) => r.tarjeta);
+  state.reclamos = raw.reclamos.map((r) => M.normRec(M.rowToObj(M.REC_COLS, r))).filter((r) => r.id);
+  state.cots = raw.cots.map((r) => M.rowToObj(M.COT_COLS, r)).filter((c) => c.nombre);
+  state.cats = raw.cats.map((r) => M.rowToObj(M.CAT_COLS, r)).filter((c) => c.nombre);
+  // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
+  for (const op of queue) applyLocal(op);
+}
+
+function applyLocal(op) {
+  const def = S.SHEETS[op.sheet];
+  const list = state[op.sheet];
+  const norm = { movs: M.normMov, cards: M.normCard, resumenes: M.normRes, reclamos: M.normRec }[op.sheet] || ((x) => x);
+  const keyOf = (o) => def.key(def.cols.map((c) => o[c]));
+  const i = list.findIndex((o) => keyOf(o) === op.key);
+  if (op.type === 'delete') { if (i >= 0) list.splice(i, 1); return; }
+  const obj = norm(M.rowToObj(def.cols, op.row));
+  if (i >= 0) list[i] = obj; else list.push(obj);
+}
+
+export function loadCache() {
+  const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+  if (c) { ingest(c.raw); state.lastSync = c.at; }
+  return !!c;
+}
+
+export function startDemo() {
+  state.demo = true;
+  ingest(demoData());
+  state.lastSync = new Date().toISOString();
+  emit();
+}
+
+let syncTimer = null;
+export async function sync({ interactive = false } = {}) {
+  const cfg = getConfig();
+  if (cfg.demo) { if (!state.demo) startDemo(); return; }
+  if (!cfg.clientId || !cfg.sheetId) return;
+  if (state.syncing) return;
+  state.syncing = true; state.error = null; emit();
+  try {
+    if (!S.isSignedIn()) {
+      // Sin un clic del usuario el navegador bloquea la ventana de Google: pedimos que toque "Conectar".
+      if (!interactive) { state.needsLogin = true; return; }
+      await S.signIn(true);
+    }
+    state.needsLogin = false;
+    await flush(cfg.sheetId);
+    const raw = await S.pullAll(cfg.sheetId);
+    // Filas de Movimientos o Reclamos agregadas a mano sin ID: se les asigna uno.
+    let fixed = false;
+    for (const [sheet, prefix] of [['movs', 'p'], ['reclamos', 'r']]) {
+      for (const r of raw[sheet]) {
+        if (r[0] === '' || r[0] == null) {
+          const id = M.newId(prefix);
+          let primer = '';
+          if (sheet === 'movs') {
+            const fecha = M.serialToISO(r[1]);
+            const card = raw.cards.map((c) => M.normCard(M.rowToObj(M.CARD_COLS, c))).find((c) => c.nombre === r[2]);
+            primer = fecha ? M.primerResumenPara(fecha, card) : M.currentResumen();
+          }
+          await S.applyOp(cfg.sheetId, { sheet, type: 'fillId', index: r._i, key: id, sig: r.slice(1, 6), primer });
+          fixed = true;
+        }
+      }
+    }
+    const finalRaw = fixed ? await S.pullAll(cfg.sheetId) : raw;
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ raw: finalRaw, at: new Date().toISOString() }));
+    ingest(finalRaw);
+    state.lastSync = new Date().toISOString();
+  } catch (e) {
+    if (e instanceof S.AuthError) state.needsLogin = true;
+    else state.error = navigator.onLine ? e.message : 'Sin conexión: los cambios se guardan y se suben después';
+  } finally {
+    state.syncing = false; emit();
+  }
+}
+
+async function flush(ssId) {
+  while (queue.length) {
+    await S.applyOp(ssId, queue[0]);
+    queue.shift();
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  }
+}
+
+function enqueue(op) {
+  applyLocal(op);
+  if (state.demo) { emit(); return; }
+  // Si ya había un cambio pendiente para la misma fila, el nuevo lo reemplaza.
+  queue = queue.filter((o) => !(o.sheet === op.sheet && o.key === op.key));
+  queue.push(op);
+  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  emit();
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => sync(), 400);
+}
+
+// ---------- operaciones ----------
+export function saveMov(m) {
+  const mov = { ...m, actualizado: new Date().toISOString() };
+  if (!mov.id) { mov.id = M.newId('m'); mov.origen = mov.origen || 'App'; }
+  enqueue({ sheet: 'movs', type: 'upsert', key: mov.id, row: M.movToRow(mov) });
+  localStorage.setItem('gtc.lastCard', mov.tarjeta);
+  return mov;
+}
+export const deleteMov = (id) => enqueue({ sheet: 'movs', type: 'delete', key: id });
+
+export function saveCard(c) {
+  const card = { ...c };
+  if (!card.id) card.id = `T${String(state.cards.length + 1).padStart(2, '0')}`;
+  enqueue({ sheet: 'cards', type: 'upsert', key: card.id, row: M.cardToRow(card) });
+}
+
+export function saveResumen(tarjeta, mes, patch) {
+  const prev = state.resumenes.find((r) => r.tarjeta === tarjeta && r.mes === mes) || { tarjeta, mes };
+  const r = { ...prev, ...patch, tarjeta, mes, actualizado: new Date().toISOString() };
+  enqueue({ sheet: 'resumenes', type: 'upsert', key: `${tarjeta}|${mes}`, row: M.resToRow(r) });
+}
+
+export function saveReclamo(r) {
+  const rec = { ...r };
+  if (!rec.id) rec.id = M.newId('r');
+  enqueue({ sheet: 'reclamos', type: 'upsert', key: rec.id, row: M.recToRow(rec) });
+}
+
+export async function refreshCotizaciones() {
+  const data = await S.fetchDolares();
+  const nombres = { oficial: 'Oficial', blue: 'Blue', bolsa: 'Bolsa', contadoconliqui: 'Contado con liquidación',
+    mayorista: 'Mayorista', cripto: 'Cripto', tarjeta: 'Tarjeta' };
+  for (const d of data) {
+    const nombre = nombres[d.casa] || d.nombre;
+    enqueue({ sheet: 'cots', type: 'upsert', key: nombre, row: ['USD', nombre, d.compra, d.venta, d.fechaActualizacion] });
+  }
+}
+
+export function resetLocal() {
+  localStorage.removeItem(CACHE_KEY);
+  localStorage.removeItem(QUEUE_KEY);
+  queue = [];
+}
+
+// Sugerencias para la carga rápida: comercios usados, con su última categoría, tarjeta y detalle.
+export function comercioSugerencias() {
+  const map = new Map();
+  const sorted = [...state.movs].sort((a, b) => (a.actualizado || '').localeCompare(b.actualizado || ''));
+  for (const m of sorted) {
+    if (!m.comercio) continue;
+    const k = m.comercio.trim().toUpperCase();
+    const prev = map.get(k) || { comercio: m.comercio.trim(), n: 0 };
+    map.set(k, { ...prev, n: prev.n + 1, categoria: m.categoria, tarjeta: m.tarjeta, cuotas: m.cuotas, moneda: m.moneda });
+  }
+  return [...map.values()].sort((a, b) => b.n - a.n);
+}
