@@ -14,6 +14,6 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Cargar gasto", "short_name": "Nuevo gasto", "url": "./?nuevo=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "+ Gasto TC", "short_name": "+ Gasto TC", "description": "Cargar un consumo", "url": "./?nuevo=1", "icons": [{ "src": "icons/add-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/add-96.png", "sizes": "96x96", "type": "image/png" }] }
   ]
 }

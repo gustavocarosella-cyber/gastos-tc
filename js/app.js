@@ -388,14 +388,31 @@ function viewMas() {
         </div>
       </div>
       <div class="panel">
-        <div class="section" style="margin-top:0"><h2>Avisos</h2></div>
+        <div class="section" style="margin-top:0"><h2>Tema</h2></div>
+        <div class="seg full">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, t]) => `<button type="button" data-act="setTheme" data-v="${k}" class="${themePref() === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <p class="small muted" style="margin-top:8px">Automático sigue el modo claro u oscuro de Windows o Android.</p>
+        <div class="section"><h2>Avisos</h2></div>
         <p class="small muted">La app te avisa al abrirla si tenés saldo en dólares cerca del vencimiento. Cargá el día de vencimiento de cada tarjeta para que la fecha sea exacta.</p>
         <button class="btn ghost" data-act="notif">${'Notification' in window && Notification.permission === 'granted' ? 'Notificaciones activadas ✓' : 'Activar notificaciones'}</button>
         <div class="section"><h2>Atajos</h2></div>
         <p class="small muted">En Windows: <b>N</b> carga un gasto, <b>←</b> y <b>→</b> cambian de mes.</p>
+        <p class="small muted">En Android: mantené apretado el ícono de la app y arrastrá <b>+ Gasto TC</b> a la pantalla de inicio para tener un botón que abre directo el formulario.</p>
       </div>
     </div>`;
 }
+
+// ---------- tema: auto (del sistema), claro u oscuro ----------
+const themePref = () => { const t = localStorage.getItem('gtc.theme'); return t === 'light' || t === 'dark' ? t : 'auto'; };
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const pref = themePref();
+  const t = pref === 'auto' ? (darkMQ.matches ? 'dark' : 'light') : pref;
+  document.documentElement.dataset.theme = t;
+  const meta = $('meta[name=theme-color]'); if (meta) meta.content = t === 'dark' ? '#0b0f17' : '#f3f5f9';
+}
+function setTheme(pref) { localStorage.setItem('gtc.theme', pref); applyTheme(); render(); }
+darkMQ.addEventListener('change', () => { if (themePref() === 'auto') { applyTheme(); render(); } });
+applyTheme();
 
 // ---------- tooltips del gráfico ----------
 function afterRender() {
@@ -718,11 +735,8 @@ document.addEventListener('click', async (e) => {
   const act = el.dataset.act;
   if (act === 'ym') { ui.ym = M.ymAdd(ui.ym, Number(el.dataset.k)); render(); }
   else if (act === 'theme') {
-    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = t; localStorage.setItem('gtc.theme', t);
-    $('meta[name=theme-color]').content = t === 'dark' ? '#0b0f17' : '#f3f5f9';
-    render();
-  } else if (act === 'sync') { await store.sync({ interactive: state.needsLogin }); }
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  } else if (act === 'setTheme') { setTheme(el.dataset.v); } else if (act === 'sync') { await store.sync({ interactive: state.needsLogin }); }
   else if (act === 'login') { await connect(); }
   else if (act === 'logout') { S.signOut(); state.needsLogin = true; render(); }
   else if (act === 'edit') { const m = state.movs.find((x) => x.id === el.dataset.id); if (m) openMovForm(m); }

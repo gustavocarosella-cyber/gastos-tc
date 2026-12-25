@@ -14,7 +14,7 @@
     // Tema antes de pintar, para evitar parpadeo.
     (function () {
       var t = localStorage.getItem('gtc.theme');
-      if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
       document.documentElement.dataset.theme = t;
     })();
   </script>
