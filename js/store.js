@@ -32,7 +32,7 @@ export const isConfigured = () => { const c = getConfig(); return !!(c.clientId 
 // ---------- carga ----------
 function ingest(raw) {
   state.cards = raw.cards.map((r) => M.normCard(M.rowToObj(M.CARD_COLS, r))).filter((c) => c.nombre);
-  state.movs = raw.movs.map((r) => M.normMov(M.rowToObj(M.MOV_COLS, r))).filter((m) => m.id).map((m) => {
+  state.movs = raw.movs.map((r) => M.normMov(M.rowToObj(M.MOV_COLS, r))).filter((m) => m.id && (m.comercio || m.detalle || m.tarjeta)).map((m) => {
     if (!m.primerResumen) m.primerResumen = m.fecha ? M.primerResumenPara(m.fecha, state.cards.find((c) => c.nombre === m.tarjeta)) : M.currentResumen();
     return m;
   });
