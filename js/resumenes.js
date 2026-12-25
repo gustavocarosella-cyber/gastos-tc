@@ -72,6 +72,7 @@ export async function fetchAll(folderId) {
   const items = files.map((f) => {
     const ym = ymOf[(f.parents || []).find((p) => p in ymOf)] || '';
     const it = parseFile(f, ym);
+    it.parent = (f.parents || [])[0] || folderId;
     if (!it.ym && it.fecha) it.ym = it.fecha.slice(0, 7);
     return it;
   });

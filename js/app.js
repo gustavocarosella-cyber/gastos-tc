@@ -407,11 +407,11 @@ function resList() {
   }
   const shown = groups.slice(0, ui.res.more ? groups.length : 12);
   return shown.map((g) => `<div class="group-h"><span>${g.k ? `Vencimiento ${esc(M.ymLabel(g.k, true))}` : 'Sin mes'}</span><span>${g.list.length}</span></div>
-    ${g.list.map((it) => `<a class="item" href="${esc(it.url)}" target="_blank" rel="noopener">
+    ${g.list.map((it) => `<div class="item">
       <span class="ic" style="background:${it.card ? `color-mix(in srgb, ${esc(it.card.color || '#1565c0')} 22%, transparent)` : 'var(--surface-2)'}">${it.kind === 'pago' ? '🧾' : it.ext === 'pdf' ? '📄' : '📝'}</span>
       <span class="main"><span class="t1">${esc(it.card ? it.card.nombre : it.label || it.name)}</span>
         <span class="t2">${esc(it.tipo.toLowerCase().replace(/^./, (c) => c.toUpperCase()))}${it.fecha ? ` · vence ${esc(fecha(it.fecha))}` : ''}${it.ext && it.ext !== 'pdf' ? ` · .${esc(it.ext)}` : ''}</span></span>
-      <span class="right"><span class="small" style="color:var(--accent)">Abrir ↗</span></span></a>`).join('')}`).join('')
+      <span class="right res-links"><a href="${esc(it.url)}" target="_blank" rel="noopener">${it.kind === 'resumen' ? 'Abrir resumen' : 'Abrir archivo'} ↗</a><a href="${esc(R.folderUrl(it.parent || ui.res.data.folderId))}" target="_blank" rel="noopener">Abrir ubicación ↗</a></span></div>`).join('')}`).join('')
     + (groups.length > shown.length ? `<button class="table-toggle" data-act="resMore">Ver los ${groups.length - shown.length} meses anteriores</button>` : '');
 }
 function resumenesDeTarjeta(card, ym) {
@@ -439,7 +439,7 @@ function viewResumenes() {
   else if (err) banner = `<div class="alert info"><span class="ico">🔐</span><div><b>No pude leer la carpeta</b><span class="small muted">${esc(err)}</span></div><button class="btn primary act" data-act="resReload">Reintentar</button></div>`;
   const d = ui.res.data;
   if (!d && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
-  if (d && d.folderId !== folder && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
+  if (d && (d.folderId !== folder || (d.items[0] && !('parent' in d.items[0]))) && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
   const cardsWith = state.cards.filter((c) => c.activa !== false);
   const filters = `<div class="search">${I.search}<input class="input" id="resQ" placeholder="Buscar: banco, año, pago, dólares…" value="${esc(ui.res.q)}" autocomplete="off"></div>
     <div class="filters">
