@@ -107,6 +107,10 @@ async function getSheetIds(ssId) {
   return sheetIds;
 }
 
+// Una fila cuenta como cargada solo si tiene algún dato real. Las casillas sin tildar
+// (FALSE) que la validación pone en filas vacías no cuentan.
+export const hasData = (r) => r.some((v) => v !== '' && v != null && v !== false);
+
 // Lee todas las hojas que usa la app.
 export async function pullAll(ssId) {
   const keys = Object.keys(SHEETS);
@@ -116,7 +120,7 @@ export async function pullAll(ssId) {
   keys.forEach((k, i) => {
     // Guardamos la posición original de cada fila para poder completar IDs faltantes.
     out[k] = (j.valueRanges[i].values || []).map((r, idx) => Object.assign(r, { _i: idx }))
-      .filter((r) => r.some((v) => v !== '' && v != null));
+      .filter(hasData);
   });
   return out;
 }
@@ -128,20 +132,6 @@ export async function applyOp(ssId, op) {
   // Releer la hoja justo antes de escribir: alguien pudo agregar o borrar filas desde la planilla.
   const j = await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A2:${def.last}`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
   const rows = j.values || [];
-  if (op.type === 'fillId') {
-    // Fila cargada a mano en la planilla sin ID: se lo ponemos, si la fila sigue siendo la misma.
-    const r = rows[op.index];
-    if (!r || (r[0] !== '' && r[0] != null) || JSON.stringify(r.slice(1, 6)) !== JSON.stringify(op.sig)) return;
-    await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A${op.index + 2}`)}?valueInputOption=RAW`, {
-      method: 'PUT', body: JSON.stringify({ values: [[op.key]] }),
-    });
-    if (op.primer && (r[11] === '' || r[11] == null)) {
-      await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!L${op.index + 2}`)}?valueInputOption=RAW`, {
-        method: 'PUT', body: JSON.stringify({ values: [[op.primer]] }),
-      });
-    }
-    return;
-  }
   const idx = rows.findIndex((r) => r.length && def.key(r) === op.key);
   if (op.type === 'delete') {
     if (idx < 0) return;
@@ -160,12 +150,34 @@ export async function applyOp(ssId, op) {
   } else {
     // Primera fila vacía después de la última con datos (no usamos append para no chocar con columnas calculadas).
     let last = rows.length;
-    while (last > 0 && !rows[last - 1].some((v) => v !== '' && v != null)) last--;
+    while (last > 0 && !hasData(rows[last - 1])) last--;
     const r = last + 2;
     await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A${r}:${def.last}${r}`)}?valueInputOption=RAW`, {
       method: 'PUT', body: JSON.stringify({ values: [op.row] }),
     });
   }
+}
+
+// Completa IDs (y primer resumen) de filas cargadas a mano, todo en una sola escritura.
+// fixes = [{index, key, sig, primer}]. Solo toca filas que siguen igual y siguen sin ID.
+export async function fillIds(ssId, sheet, fixes) {
+  if (!fixes.length) return 0;
+  const def = SHEETS[sheet];
+  const title = q(def.title);
+  const j = await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A2:${def.last}`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+  const rows = j.values || [];
+  const data = [];
+  for (const f of fixes) {
+    const r = rows[f.index];
+    if (!r || (r[0] !== '' && r[0] != null) || JSON.stringify(r.slice(1, 6)) !== JSON.stringify(f.sig)) continue;
+    data.push({ range: `${title}!A${f.index + 2}`, values: [[f.key]] });
+    if (f.primer && (r[11] === '' || r[11] == null)) data.push({ range: `${title}!L${f.index + 2}`, values: [[f.primer]] });
+  }
+  if (!data.length) return 0;
+  await api(`${API}/${ssId}/values:batchUpdate`, {
+    method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }),
+  });
+  return data.length;
 }
 
 // Cotizaciones en vivo (dolarapi.com, gratuita y sin clave).

@@ -84,22 +84,26 @@ export async function sync({ interactive = false } = {}) {
     state.needsLogin = false;
     await flush(cfg.sheetId);
     const raw = await S.pullAll(cfg.sheetId);
-    // Filas de Movimientos o Reclamos agregadas a mano sin ID: se les asigna uno.
+    // Mostrar lo leído enseguida, aunque después falle algún paso.
+    ingest(raw); emit();
+    // Filas de Movimientos o Reclamos agregadas a mano sin ID: se les asigna uno (máx. 50 por vez, en una sola escritura).
+    // Solo filas con datos de verdad: fecha, comercio o monto.
     let fixed = false;
-    for (const [sheet, prefix] of [['movs', 'p'], ['reclamos', 'r']]) {
+    for (const [sheet, prefix, cols] of [['movs', 'p', [1, 3, 9]], ['reclamos', 'r', [1, 3, 6]]]) {
+      const fixes = [];
       for (const r of raw[sheet]) {
-        if (r[0] === '' || r[0] == null) {
-          const id = M.newId(prefix);
-          let primer = '';
-          if (sheet === 'movs') {
-            const fecha = M.serialToISO(r[1]);
-            const card = raw.cards.map((c) => M.normCard(M.rowToObj(M.CARD_COLS, c))).find((c) => c.nombre === r[2]);
-            primer = fecha ? M.primerResumenPara(fecha, card) : M.currentResumen();
-          }
-          await S.applyOp(cfg.sheetId, { sheet, type: 'fillId', index: r._i, key: id, sig: r.slice(1, 6), primer });
-          fixed = true;
+        if (fixes.length >= 50) break;
+        if (!(r[0] === '' || r[0] == null)) continue;
+        if (!cols.some((c) => r[c] !== '' && r[c] != null)) continue;
+        let primer = '';
+        if (sheet === 'movs') {
+          const fecha = M.serialToISO(r[1]);
+          const card = raw.cards.map((c) => M.normCard(M.rowToObj(M.CARD_COLS, c))).find((c) => c.nombre === r[2]);
+          primer = fecha ? M.primerResumenPara(fecha, card) : M.currentResumen();
         }
+        fixes.push({ index: r._i, key: M.newId(prefix), sig: r.slice(1, 6), primer });
       }
+      if (await S.fillIds(cfg.sheetId, sheet, fixes)) fixed = true;
     }
     const finalRaw = fixed ? await S.pullAll(cfg.sheetId) : raw;
     localStorage.setItem(CACHE_KEY, JSON.stringify({ raw: finalRaw, at: new Date().toISOString() }));
