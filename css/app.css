@@ -187,7 +187,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)
 .ccard {
   --c: #1565c0;
   flex: none; width: 270px; aspect-ratio: 1.586; scroll-snap-align: start;
-  border-radius: 18px; padding: 16px 18px; color: #fff; position: relative; overflow: hidden; text-align: left; border: 0;
+  border-radius: 18px; padding: 16px 18px; color: #fff; position: relative; overflow: hidden; text-align: left; border: 0; outline: 1px solid rgba(148, 163, 184, .28); outline-offset: -1px;
   background: linear-gradient(135deg, var(--c) 0%, color-mix(in srgb, var(--c) 55%, #000) 100%); text-decoration: none;
   box-shadow: var(--shadow); display: flex; flex-direction: column;
 }
@@ -331,3 +331,4 @@ details.more summary::-webkit-details-marker { display: none; }
 .res-links a { color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .res-links a:hover { text-decoration: underline; }
 @media (max-width: 600px) { .res-links { flex-direction: column; align-items: flex-end; gap: 6px; } .res-links a { font-size: 13px; } }
+:root[data-theme="light"] .ccard { outline-color: rgba(15, 23, 42, .12); }
