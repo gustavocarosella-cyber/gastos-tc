@@ -500,6 +500,7 @@ function openMovForm(existing) {
       <div class="field"><label>Notas</label><textarea class="input" id="fNotas" rows="2">${esc(f.notas)}</textarea></div>
     </details>
     <div class="actions">
+      <button class="btn ghost" id="fCancel">Cancelar</button>
       ${isNew ? '<button class="btn ghost" id="fSaveOther">Guardar y otro</button>' : '<button class="btn danger" id="fDelete">Eliminar</button>'}
       <button class="btn primary" id="fSave">Guardar</button>
     </div>`, (sh) => {
@@ -612,6 +613,7 @@ function openMovForm(existing) {
     };
     $('#fSave', sh).addEventListener('click', () => save(false));
     $('#fSaveOther', sh)?.addEventListener('click', () => save(true));
+    $('#fCancel', sh).addEventListener('click', () => closeSheet());
     $('#fDelete', sh)?.addEventListener('click', () => {
       const backup = { ...existing };
       store.deleteMov(existing.id);
