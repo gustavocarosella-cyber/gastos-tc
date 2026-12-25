@@ -815,3 +815,14 @@ boot();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// Con mouse, la rueda desplaza en horizontal las filas de chips y la tira de tarjetas.
+document.addEventListener('wheel', (e) => {
+  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const row = e.target.closest?.('.chip-row, .cards-strip');
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const max = row.scrollWidth - row.clientWidth;
+  if ((e.deltaY < 0 && row.scrollLeft <= 0) || (e.deltaY > 0 && row.scrollLeft >= max - 1)) return;
+  e.preventDefault();
+  row.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+}, { passive: false });
