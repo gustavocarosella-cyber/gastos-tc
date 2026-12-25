@@ -21,7 +21,7 @@ export const pendingCount = () => queue.length;
 export function getConfig() {
   const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
   const base = window.GTC_CONFIG || {};
-  return { clientId: saved.clientId || base.clientId || '', sheetId: saved.sheetId || base.sheetId || '', demo: !!saved.demo };
+  return { clientId: saved.clientId || base.clientId || '', sheetId: saved.sheetId || base.sheetId || '', driveFolder: saved.driveFolder || base.driveFolder || '', demo: !!saved.demo };
 }
 export function setConfig(patch) {
   const cfg = { ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}'), ...patch };

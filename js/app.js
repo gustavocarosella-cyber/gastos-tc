@@ -1,6 +1,7 @@
 import * as M from './model.js';
 import * as store from './store.js';
 import * as S from './sheets.js';
+import * as R from './resumenes.js';
 
 const { state } = store;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -11,6 +12,7 @@ const ui = {
   ym: M.currentResumen(),
   movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes' },
   showTable: {},
+  res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
 };
 
 // ---------- formato ----------
@@ -49,13 +51,14 @@ const I = {
   moon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   sync: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18.5 2v4h-4M5.5 22v-4h4"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>',
 };
 
 // ---------- estructura ----------
 const ROUTES = [
   ['#/', 'Inicio', I.home], ['#/tarjetas', 'Tarjetas', I.card], ['#/movimientos', 'Movimientos', I.list],
-  ['#/cuotas', 'Cuotas', I.cuotas], ['#/mas', 'Más', I.more],
+  ['#/cuotas', 'Cuotas', I.cuotas], ['#/resumenes', 'Resúmenes', I.doc], ['#/mas', 'Más', I.more],
 ];
 
 function renderChrome() {
@@ -97,6 +100,7 @@ function render() {
   else if (r.startsWith('#/tarjetas')) html = viewTarjetas();
   else if (r.startsWith('#/movimientos')) html = viewMovimientos();
   else if (r.startsWith('#/cuotas')) html = viewCuotas();
+  else if (r.startsWith('#/resumenes')) html = viewResumenes();
   else if (r.startsWith('#/mas')) html = viewMas();
   else html = viewInicio();
   const y = window.scrollY;
@@ -281,6 +285,7 @@ function viewTarjeta(id) {
         <label class="switch"><span><b>Resumen conciliado</b><br><span class="small muted">Lo controlaste contra el resumen del banco</span></span>
           <input type="checkbox" data-act="concRes" data-card="${esc(card.nombre)}" ${r.res?.conciliado ? 'checked' : ''}></label>
         ${r.usd > 0 || r.res?.pesificado ? `<button class="btn ${r.res?.pesificado ? 'ghost' : 'danger'} block" data-act="pesificar" data-card="${esc(card.nombre)}">${r.res?.pesificado ? 'Editar pesificación' : 'El banco lo pesificó'}</button>` : ''}
+        ${resumenesDeTarjeta(card, ui.ym)}
         ${card.notas ? `<p class="small muted">${esc(card.notas)}</p>` : ''}
       </div>
     </div>
@@ -361,6 +366,91 @@ function viewCuotas() {
     }).join('') || '<div class="empty"><span class="e-ico">🎉</span>No quedan cuotas pendientes.</div>'}</div>`;
 }
 
+// ---------- resúmenes (PDF en Google Drive) ----------
+const DRIVE_API_URL = 'https://console.cloud.google.com/apis/library/drive.googleapis.com';
+async function loadResumenes() {
+  const folder = store.getConfig().driveFolder;
+  if (!folder || ui.res.loading) return;
+  ui.res.loading = true; ui.res.error = ''; render();
+  try {
+    if (!S.isSignedIn()) throw new S.AuthError('Conectate con Google');
+    ui.res.data = await R.fetchAll(folder);
+  } catch (e) {
+    ui.res.error = e instanceof S.AuthError ? 'login' : /insufficient|scope/i.test(e.message) ? 'scope'
+      : /has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(e.message) ? 'api' : e.message;
+  } finally { ui.res.loading = false; render(); }
+}
+function resItems() {
+  const d = ui.res.data;
+  if (!d) return [];
+  const cards = state.cards;
+  return d.items.map((it) => ({ ...it, card: it.label ? R.matchCard(it.label, cards) : null }));
+}
+function resList() {
+  const { q, card, kind } = ui.res;
+  const nq = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean);
+  const items = resItems().filter((it) => {
+    if (kind === 'resumen' && it.kind !== 'resumen') return false;
+    if (card && it.card?.id !== card) return false;
+    if (nq.length) {
+      const hay = `${it.name} ${it.card?.nombre || ''} ${it.ym}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (!nq.every((w) => hay.includes(w))) return false;
+    }
+    return true;
+  }).sort((a, b) => (b.ym || '').localeCompare(a.ym || '') || (a.card?.nombre || a.name).localeCompare(b.card?.nombre || b.name));
+  if (!items.length) return '<div class="empty">No encontré resúmenes con ese filtro.</div>';
+  const groups = [];
+  for (const it of items) {
+    const k = it.ym || '';
+    if (!groups.length || groups[groups.length - 1].k !== k) groups.push({ k, list: [] });
+    groups[groups.length - 1].list.push(it);
+  }
+  const shown = groups.slice(0, ui.res.more ? groups.length : 12);
+  return shown.map((g) => `<div class="group-h"><span>${g.k ? `Vencimiento ${esc(M.ymLabel(g.k, true))}` : 'Sin mes'}</span><span>${g.list.length}</span></div>
+    ${g.list.map((it) => `<a class="item" href="${esc(it.url)}" target="_blank" rel="noopener">
+      <span class="ic" style="background:${it.card ? `color-mix(in srgb, ${esc(it.card.color || '#1565c0')} 22%, transparent)` : 'var(--surface-2)'}">${it.kind === 'pago' ? '🧾' : it.ext === 'pdf' ? '📄' : '📝'}</span>
+      <span class="main"><span class="t1">${esc(it.card ? it.card.nombre : it.label || it.name)}</span>
+        <span class="t2">${esc(it.tipo.toLowerCase().replace(/^./, (c) => c.toUpperCase()))}${it.fecha ? ` · vence ${esc(fecha(it.fecha))}` : ''}${it.ext && it.ext !== 'pdf' ? ` · .${esc(it.ext)}` : ''}</span></span>
+      <span class="right"><span class="small" style="color:var(--accent)">Abrir ↗</span></span></a>`).join('')}`).join('')
+    + (groups.length > shown.length ? `<button class="table-toggle" data-act="resMore">Ver los ${groups.length - shown.length} meses anteriores</button>` : '');
+}
+function resumenesDeTarjeta(card, ym) {
+  if (!ui.res.data) return '';
+  const its = resItems().filter((it) => it.card?.id === card.id && it.ym === ym);
+  if (!its.length) return `<p class="small muted">No hay resumen de ${esc(M.ymLabel(ym, true))} en Drive todavía. <a href="#/resumenes">Ver resúmenes</a></p>`;
+  return its.map((it) => `<a class="btn ghost block" href="${esc(it.url)}" target="_blank" rel="noopener" style="margin-top:8px">${it.kind === 'pago' ? '🧾' : '📄'} ${esc(it.tipo.toLowerCase().replace(/^./, (c) => c.toUpperCase()))} ↗</a>`).join('');
+}
+function viewResumenes() {
+  const cfg = store.getConfig();
+  const folder = cfg.driveFolder;
+  const head = `<div class="page-title"><h1>Resúmenes</h1><span class="spacer"></span>
+    ${folder ? `<div class="res-actions"><button class="btn ghost" data-act="resReload" ${ui.res.loading ? 'disabled' : ''}>${ui.res.loading ? 'Actualizando…' : 'Actualizar'}</button>
+    <a class="btn ghost" href="${esc(R.folderUrl(folder))}" target="_blank" rel="noopener">Carpeta en Drive ↗</a></div>` : ''}</div>`;
+  if (state.demo) return `${head}<div class="empty">En el modo de ejemplo no hay resúmenes. Conectá tu cuenta de Google para verlos.</div>`;
+  const setup = `<div class="panel"><p class="small muted">Pegá el link de la carpeta de Google Drive donde guardás los resúmenes (la que tiene las subcarpetas "RT AAAAMM").</p>
+    <div class="field"><label>Carpeta de resúmenes (link o ID)</label><input class="input" id="cfgDrive" value="${esc(folder || '')}" placeholder="https://drive.google.com/drive/folders/…"></div>
+    <button class="btn primary" data-act="saveDrive">Guardar</button></div>`;
+  if (!folder) return head + setup;
+  const err = ui.res.error;
+  let banner = '';
+  if (err === 'login') banner = `<div class="alert info"><span class="ico">🔐</span><div><b>Conectate con Google</b><span class="small muted">Hace falta para leer la carpeta de Drive.</span></div><button class="btn primary act" data-act="resGrant">Conectar</button></div>`;
+  else if (err === 'scope') banner = `<div class="alert info"><span class="ico">🔐</span><div><b>Falta permiso para ver Drive</b><span class="small muted">La app solo lee la lista de archivos y los abre en Drive. No modifica nada.</span></div><button class="btn primary act" data-act="resGrant">Dar acceso</button></div>`;
+  else if (err === 'api') banner = `<div class="alert info"><span class="ico">🔐</span><div><b>Falta habilitar la API de Google Drive</b><span class="small muted">En tu proyecto de Google Cloud "Gastos TC", abrí <a href="${DRIVE_API_URL}" target="_blank" rel="noopener">Google Drive API</a> y tocá Habilitar. Después tocá Reintentar.</span></div><button class="btn primary act" data-act="resReload">Reintentar</button></div>`;
+  else if (err) banner = `<div class="alert info"><span class="ico">🔐</span><div><b>No pude leer la carpeta</b><span class="small muted">${esc(err)}</span></div><button class="btn primary act" data-act="resReload">Reintentar</button></div>`;
+  const d = ui.res.data;
+  if (!d && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
+  if (d && d.folderId !== folder && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
+  const cardsWith = state.cards.filter((c) => c.activa !== false);
+  const filters = `<div class="search">${I.search}<input class="input" id="resQ" placeholder="Buscar: banco, año, pago, dólares…" value="${esc(ui.res.q)}" autocomplete="off"></div>
+    <div class="filters">
+      <select class="input" id="resCard"><option value="">Todas las tarjetas</option>${cardsWith.map((c) => `<option value="${esc(c.id)}" ${ui.res.card === c.id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>
+      <div class="seg">${[['resumen', 'Resúmenes'], ['todos', 'Todo']].map(([k, t]) => `<button type="button" data-act="resKind" data-v="${k}" class="${ui.res.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    </div>`;
+  const body = d && d.folderId === folder ? `<div id="resList" class="list">${resList()}</div><p class="tiny muted" style="margin-top:12px">${d.items.length} archivos · actualizado ${new Date(d.at).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · <a href="#/resumenes" data-act="resConfig">Cambiar carpeta</a></p>`
+    : ui.res.loading ? '<div class="empty">Leyendo la carpeta de Drive…</div>' : '';
+  return head + banner + (ui.res.showConfig ? setup : '') + filters + body;
+}
+
 function viewMas() {
   const cfg = store.getConfig();
   const abiertos = state.reclamos.filter((r) => r.estado !== 'Cerrado');
@@ -434,6 +524,10 @@ function afterRender() {
     });
     box.addEventListener('mouseleave', () => { tip?.remove(); tip = null; });
   });
+  const rq = $('#resQ');
+  if (rq) rq.addEventListener('input', () => { ui.res.q = rq.value; const l = $('#resList'); if (l) l.innerHTML = resList(); });
+  const rc = $('#resCard');
+  if (rc) rc.addEventListener('change', () => { ui.res.card = rc.value; const l = $('#resList'); if (l) l.innerHTML = resList(); });
   const q = $('#movQ');
   if (q) q.addEventListener('input', () => { ui.movFilter.q = q.value; const pos = q.selectionStart; render(); const n = $('#movQ'); n.focus(); n.setSelectionRange(pos, pos); });
 }
@@ -740,7 +834,17 @@ document.addEventListener('click', async (e) => {
   if (act === 'ym') { ui.ym = M.ymAdd(ui.ym, Number(el.dataset.k)); render(); }
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  } else if (act === 'setTheme') { setTheme(el.dataset.v); } else if (act === 'sync') { await store.sync({ interactive: state.needsLogin }); }
+  } else if (act === 'setTheme') { setTheme(el.dataset.v); }
+  else if (act === 'saveDrive') {
+    const id = R.parseFolderId($('#cfgDrive').value);
+    if (!id) { toast('Pegá el link de la carpeta'); return; }
+    store.setConfig({ driveFolder: id }); ui.res.showConfig = false; ui.res.error = ''; ui.res.data = null; render(); loadResumenes();
+  } else if (act === 'resReload') { ui.res.error = ''; loadResumenes(); }
+  else if (act === 'resGrant') { try { await S.signIn(true); ui.res.error = ''; loadResumenes(); } catch (e) { toast(e.message); } }
+  else if (act === 'resKind') { ui.res.kind = el.dataset.v; render(); }
+  else if (act === 'resMore') { ui.res.more = true; render(); }
+  else if (act === 'resConfig') { ui.res.showConfig = !ui.res.showConfig; render(); }
+  else if (act === 'sync') { await store.sync({ interactive: state.needsLogin }); }
   else if (act === 'login') { await connect(); }
   else if (act === 'logout') { S.signOut(); state.needsLogin = true; render(); }
   else if (act === 'edit') { const m = state.movs.find((x) => x.id === el.dataset.id); if (m) openMovForm(m); }
@@ -811,8 +915,8 @@ function notifyUsd() {
 async function boot() {
   // Link de configuración: ?client=...&sheet=... guarda los datos en este dispositivo y limpia la URL.
   const qs = new URLSearchParams(location.search);
-  if (qs.get('client') || qs.get('sheet')) {
-    store.setConfig({ ...(qs.get('client') ? { clientId: qs.get('client') } : {}), ...(qs.get('sheet') ? { sheetId: parseSheetId(qs.get('sheet')) } : {}), demo: false });
+  if (qs.get('client') || qs.get('sheet') || qs.get('drive')) {
+    store.setConfig({ ...(qs.get('client') ? { clientId: qs.get('client') } : {}), ...(qs.get('sheet') ? { sheetId: parseSheetId(qs.get('sheet')) } : {}), ...(qs.get('drive') ? { driveFolder: R.parseFolderId(qs.get('drive')) } : {}), demo: false });
     history.replaceState(null, '', location.pathname + location.hash);
   }
   store.subscribe(() => { render(); notifyUsd(); });

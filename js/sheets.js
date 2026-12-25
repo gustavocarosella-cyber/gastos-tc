@@ -1,7 +1,8 @@
 // Acceso a Google: login con Google Identity Services y lectura/escritura con la API de Sheets.
 import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS } from './model.js';
 
-const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+// Sheets para leer y escribir la planilla; Drive solo lectura para ver los resúmenes en PDF.
+const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 const TOKEN_KEY = 'gtc.token';
 
@@ -56,7 +57,7 @@ export async function initAuth(clientId) {
     callback: (resp) => {
       const w = waiters; waiters = [];
       if (resp.error) { w.forEach((x) => x.reject(new Error(resp.error_description || resp.error))); return; }
-      token = { access: resp.access_token, exp: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
+      token = { access: resp.access_token, exp: Date.now() + (Number(resp.expires_in) || 3600) * 1000, scope: resp.scope || '' };
       localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
       w.forEach((x) => x.resolve(token));
     },
@@ -83,6 +84,20 @@ export function signOut() {
 }
 
 export class AuthError extends Error {}
+export const hasDriveScope = () => isSignedIn() && /drive/.test(token.scope || '');
+
+// Lista archivos de Drive (todas las páginas). q usa la sintaxis de búsqueda de Drive.
+export async function driveList(qs, fields = 'id,name,mimeType,parents,webViewLink,modifiedTime,size') {
+  const out = [];
+  let pageToken = '';
+  do {
+    const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(qs)}&pageSize=1000&fields=${encodeURIComponent(`nextPageToken,files(${fields})`)}&orderBy=name${pageToken ? `&pageToken=${pageToken}` : ''}`;
+    const j = await api(url);
+    out.push(...(j.files || []));
+    pageToken = j.nextPageToken || '';
+  } while (pageToken);
+  return out;
+}
 
 async function api(path, opts = {}) {
   if (!isSignedIn()) throw new AuthError('Sesión de Google vencida');
