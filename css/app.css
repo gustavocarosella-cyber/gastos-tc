@@ -289,7 +289,7 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
 .suggest .chip { padding: 6px 11px; font-size: 13px; }
 details.more summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; margin: 4px 0 12px; list-style: none; }
 details.more summary::-webkit-details-marker { display: none; }
-.actions { display: flex; gap: 10px; margin-top: 16px; position: sticky; bottom: 0; background: var(--surface-1); padding-top: 10px; }
+.actions { display: flex; gap: 10px; margin: 16px -18px calc(-18px - env(safe-area-inset-bottom)); position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); background: var(--surface-1); padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 .actions .btn { flex: 1; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; }
 .switch input { width: 46px; height: 28px; appearance: none; background: var(--surface-3); border-radius: 99px; position: relative; transition: background .2s; cursor: pointer; flex: none; }
