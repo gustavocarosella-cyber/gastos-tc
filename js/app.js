@@ -331,7 +331,7 @@ function viewMovimientos() {
       <select class="input" data-filter="categoria">${opt('', 'Todas las categorías', f.categoria)}${state.cats.map((c) => opt(c.nombre, c.nombre, f.categoria)).join('')}</select>
     </div>
     <div class="list">
-      ${recur.length ? `<div class="group-h"><span>Débitos automáticos</span><span>${recur.length}</span></div>${recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
+      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
       ${[...groups.entries()].map(([k, ms]) => `<div class="group-h"><span>${k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true)}</span><span>${ms.length}</span></div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
       ${list.length ? '' : '<div class="empty"><span class="e-ico">🔍</span>No hay movimientos con estos filtros.</div>'}
     </div>`;
@@ -633,6 +633,8 @@ function toast(msg, action) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
 }
 
+// Movimientos: sección Débitos automáticos colapsable (se recuerda en el dispositivo).
+const debCerrado = () => localStorage.getItem('gtc.debCerrado') === '1';
 // ---------- carga rápida / edición ----------
 const CAT_ICONS = ['🏷️', '🛍️', '🍽️', '⛽', '💊', '🐾', '👶', '🎮', '🔧', '💼', '🏥', '🎓', '🎉', '💡', '📦', '🧾'];
 const CAT_COLORS = ['#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#66BB6A', '#29B6F6', '#EC407A', '#8D6E63', '#78909C'];
@@ -955,6 +957,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   } else if (act === 'setTheme') { setTheme(el.dataset.v); }
+  else if (act === 'toggleDeb') { localStorage.setItem('gtc.debCerrado', debCerrado() ? '0' : '1'); render(); }
   else if (act === 'updCheck') { buscarActualizacion(true); }
   else if (act === 'updNow') { actualizarAhora(); }
   else if (act === 'updHide') { $('#updbar').classList.remove('show'); }

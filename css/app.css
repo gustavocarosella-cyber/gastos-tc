@@ -361,3 +361,6 @@ details.more summary::-webkit-details-marker { display: none; }
 .newcat-row .input { flex: 1 1 90px; min-width: 0; }
 .newcat-row .btn { padding-left: 14px; padding-right: 14px; }
 .newcat-ico .chip { font-size: 18px; padding: 6px 10px; }
+.group-toggle { width: 100%; border-left: 0; border-right: 0; border-top: 0; cursor: pointer; text-align: left; font-family: inherit; justify-content: space-between; }
+.group-toggle:hover { background: var(--surface-3); }
+.group-toggle .caret { font-style: normal; display: inline-block; width: 16px; }
