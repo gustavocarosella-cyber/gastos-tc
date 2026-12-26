@@ -21,12 +21,14 @@ export const pendingCount = () => queue.length;
 export function getConfig() {
   const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
   const base = window.GTC_CONFIG || {};
-  return { clientId: saved.clientId || base.clientId || '', sheetId: saved.sheetId || base.sheetId || '', driveFolder: saved.driveFolder || base.driveFolder || '', demo: !!saved.demo };
+  return { clientId: saved.clientId || base.clientId || '', sheetId: cleanSheetId(saved.sheetId || base.sheetId || ''), driveFolder: saved.driveFolder || base.driveFolder || '', demo: !!saved.demo };
 }
 export function setConfig(patch) {
   const cfg = { ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}'), ...patch };
   localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
 }
+// Acepta el link completo o el ID, y descarta espacios o restos pegados.
+const cleanSheetId = (v) => { const t = String(v).trim(); const m = t.match(/\/d\/([\w-]{20,})/) || t.match(/^([\w-]{20,})/); return m ? m[1] : t; };
 export const isConfigured = () => { const c = getConfig(); return !!(c.clientId && c.sheetId) || c.demo; };
 
 // ---------- carga ----------
@@ -74,7 +76,7 @@ export async function sync({ interactive = false } = {}) {
   if (cfg.demo) { if (!state.demo) startDemo(); return; }
   if (!cfg.clientId || !cfg.sheetId) return;
   if (state.syncing) return;
-  state.syncing = true; state.error = null; emit();
+  state.syncing = true; state.error = null; state.errorKind = ''; emit();
   try {
     if (!S.isSignedIn()) {
       // Sin un clic del usuario el navegador bloquea la ventana de Google: pedimos que toque "Conectar".
@@ -109,9 +111,15 @@ export async function sync({ interactive = false } = {}) {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ raw: finalRaw, at: new Date().toISOString() }));
     ingest(finalRaw);
     state.lastSync = new Date().toISOString();
+    if (!S.savedAccount()) S.fetchAccount().then(emit);
   } catch (e) {
     if (e instanceof S.AuthError) state.needsLogin = true;
-    else state.error = navigator.onLine ? e.message : 'Sin conexión: los cambios se guardan y se suben después';
+    else if (!navigator.onLine) state.error = 'Sin conexión: los cambios se guardan y se suben después';
+    else if (e.status === 404 || e.status === 403) {
+      const cuenta = await S.fetchAccount();
+      state.errorKind = 'access';
+      state.error = `No se encontró la planilla${cuenta ? ` con la cuenta ${cuenta}` : ' con esta cuenta de Google'}. Seguramente entraste con otra cuenta: tocá "Cambiar cuenta" y elegí la tuya. Si la cuenta es la correcta, revisá el ID de la planilla en Más.`;
+    } else state.error = e.message;
   } finally {
     state.syncing = false; emit();
   }

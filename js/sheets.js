@@ -69,18 +69,33 @@ export async function initAuth(clientId) {
 }
 
 // interactive=true abre la ventana de Google; false intenta sin preguntar (si ya diste permiso).
-export function signIn(interactive = true) {
+// chooseAccount=true muestra siempre la lista de cuentas de Google para elegir.
+export function signIn(interactive = true, chooseAccount = false) {
   if (!tokenClient) return Promise.reject(new Error('Falta configurar el Client ID de Google'));
   return new Promise((resolve, reject) => {
     waiters.push({ resolve, reject });
-    tokenClient.requestAccessToken({ prompt: interactive ? '' : 'none' });
-  });
+    tokenClient.requestAccessToken({ prompt: chooseAccount ? 'select_account' : interactive ? '' : 'none' });
+  }).then((t) => { localStorage.removeItem(ACCOUNT_KEY); return t; });
+}
+
+// Cuenta de Google con la que se entró (vía Drive "about", cubierto por drive.readonly).
+const ACCOUNT_KEY = 'gtc.account';
+export const savedAccount = () => localStorage.getItem(ACCOUNT_KEY) || '';
+export async function fetchAccount() {
+  if (!hasDriveScope()) return savedAccount();
+  try {
+    const j = await api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+    const email = j.user?.emailAddress || '';
+    if (email) localStorage.setItem(ACCOUNT_KEY, email);
+    return email;
+  } catch { return savedAccount(); }
 }
 
 export function signOut() {
   if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token.access, () => {});
   token = null;
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ACCOUNT_KEY);
 }
 
 export class AuthError extends Error {}
@@ -109,7 +124,8 @@ async function api(path, opts = {}) {
   if (!res.ok) {
     let msg = `Error ${res.status}`;
     try { const j = await res.json(); msg = j.error?.message || msg; } catch { /* */ }
-    throw new Error(msg);
+    const err = new Error(msg); err.status = res.status;
+    throw err;
   }
   return res.json();
 }

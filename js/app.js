@@ -114,7 +114,7 @@ function render() {
 function statusBanners() {
   const out = [];
   if (state.needsLogin && !state.demo) out.push(`<div class="alert info"><span class="ico">🔐</span><div><b>Conectá tu cuenta de Google</b><span class="small muted">Para ver y guardar los datos de la planilla.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
-  if (state.error) out.push(`<div class="alert crit"><span class="ico">⚠️</span><div><b>No se pudo sincronizar</b><span class="small muted">${esc(state.error)}</span></div><button class="btn ghost act" data-act="sync">Reintentar</button></div>`);
+  if (state.error) out.push(`<div class="alert crit"><span class="ico">⚠️</span><div><b>No se pudo sincronizar</b><span class="small muted">${esc(state.error)}</span></div>${state.errorKind === 'access' ? '<button class="btn primary act" data-act="switchAccount">Cambiar cuenta</button>' : '<button class="btn ghost act" data-act="sync">Reintentar</button>'}</div>`);
   if (state.demo) out.push(`<div class="alert info"><span class="ico">🧪</span><div><b>Estás viendo datos de ejemplo</b><span class="small muted">Nada de esto se guarda. Para usar tu planilla, entrá en Más › Cuenta y planilla.</span></div></div>`);
   return out.join('');
 }
@@ -473,7 +473,7 @@ function viewMas() {
       </div>
       <div class="panel">
         <div class="section" style="margin-top:0"><h2>Cuenta y planilla</h2></div>
-        <p class="small muted">${state.demo ? 'Modo de ejemplo activo.' : S.isSignedIn() ? 'Conectado con Google.' : 'Sin sesión de Google.'} ${store.pendingCount() ? `${store.pendingCount()} cambio(s) esperando para subir.` : ''}</p>
+        <p class="small muted">${state.demo ? 'Modo de ejemplo activo.' : S.isSignedIn() ? (S.savedAccount() ? `Conectado con Google como <b>${esc(S.savedAccount())}</b>.` : 'Conectado con Google.') : 'Sin sesión de Google.'} ${store.pendingCount() ? `${store.pendingCount()} cambio(s) esperando para subir.` : ''}</p>
         ${cfg.sheetId ? `<p><a href="https://docs.google.com/spreadsheets/d/${esc(cfg.sheetId)}/edit" target="_blank" rel="noopener">Abrir la planilla en Google Sheets ↗</a></p>` : ''}
         <div class="field"><label>Client ID de Google</label><input class="input" id="cfgClient" value="${esc(cfg.clientId)}"></div>
         <div class="field"><label>Planilla (link o ID)</label><input class="input" id="cfgSheet" value="${esc(cfg.sheetId)}"></div>
@@ -522,6 +522,7 @@ function viewAcerca(cfg) {
     <dl class="kv-list small">
       <dt>Planilla</dt><dd>${state.demo ? 'Modo ejemplo' : cfg.sheetId ? 'Conectada' : 'Sin configurar'}</dd>
       <dt>Última sincronización</dt><dd>${state.lastSync ? esc(new Date(state.lastSync).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })) : '—'}</dd>
+      <dt>Cuenta de Google</dt><dd>${state.demo ? '—' : esc(S.savedAccount() || (S.isSignedIn() ? 'Conectada' : 'Sin sesión'))}</dd>
       <dt>Modo</dt><dd>${instalada() ? 'App instalada' : 'Navegador'}</dd>
     </dl>
   </div>`;
@@ -916,6 +917,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'resConfig') { ui.res.showConfig = !ui.res.showConfig; render(); }
   else if (act === 'sync') { await store.sync({ interactive: state.needsLogin }); }
   else if (act === 'login') { await connect(); }
+  else if (act === 'switchAccount') { await connect(true); }
   else if (act === 'logout') { S.signOut(); state.needsLogin = true; render(); }
   else if (act === 'edit') { const m = state.movs.find((x) => x.id === el.dataset.id); if (m) openMovForm(m); }
   else if (act === 'table') { ui.showTable[el.dataset.id] = !ui.showTable[el.dataset.id]; render(); }
@@ -958,11 +960,12 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('hashchange', render);
 window.addEventListener('resize', () => renderChrome());
 
-async function connect() {
+async function connect(chooseAccount = false) {
   const cfg = store.getConfig();
   try {
     await S.initAuth(cfg.clientId);
-    await S.signIn(true);
+    await S.signIn(true, chooseAccount);
+    S.fetchAccount().then(render);
     await store.sync();
     render();
   } catch (err) { toast(err.message); }

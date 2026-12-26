@@ -1,7 +1,9 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.16';
+export const VERSION = '1.17';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Muestra con qué cuenta de Google estás conectado (en Más).',
+  'Si no encuentra la planilla, lo explica en español y ofrece "Cambiar cuenta".',
   'Nueva sección "Acerca de" con la versión y el botón "Buscar actualizaciones".',
   'La app avisa sola cuando hay una versión nueva.',
   'Más: los títulos largos ya no ensanchan la pantalla en el celular.',
