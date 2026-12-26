@@ -390,3 +390,14 @@ details.more summary::-webkit-details-marker { display: none; }
 .suggest .sug-off { opacity: .6; text-decoration: line-through; }
 .suggest .sug-row { flex-basis: 100%; gap: 6px; padding: 0 0 2px; cursor: grab; user-select: none; }
 .suggest .sug-row .chip { flex: 0 0 auto; white-space: nowrap; }
+.ccard .net { display: flex; align-items: center; }
+.netlogo { display: block; }
+.netlogo.card.mc { height: 30px; width: auto; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
+.netlogo.card.visa { height: 20px; width: auto; color: #fff; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
+.netlogo.card.nx { height: 28px; width: auto; }
+.ccard .net .nettext { font-weight: 800; font-style: italic; }
+.netlogo.inchip { display: inline-block; vertical-align: middle; margin-right: 2px; }
+.netlogo.inchip.mc { height: 14px; width: auto; }
+.netlogo.inchip.visa { height: 11px; width: auto; color: currentColor; }
+:root[data-theme="light"] .chip:not(.on) .netlogo.inchip.visa { color: #1A1F71; }
+.netlogo.inchip.nx { height: 15px; width: auto; }

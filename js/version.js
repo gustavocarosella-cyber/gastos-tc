@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.33';
+export const VERSION = '1.34';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Logos de Visa, Mastercard y Naranja X en las tarjetas y en los chips de Nuevo gasto.',
   'Atajos de comercio: ahora están todos en una fila que se desliza en horizontal (con el dedo, la rueda o arrastrando con el mouse).',
   'Atajos de comercio en Nuevo gasto: «✎ Editar atajos» para eliminar los que no quieras o agregar otros a mano (se guardan en la planilla, hoja Atajos).',
   'La barra de arriba ya no se agranda cuando la búsqueda deja pocos resultados.',

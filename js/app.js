@@ -151,12 +151,21 @@ function heroBlock(g) {
   </section>`;
 }
 
+// Logos de la red de la tarjeta, dibujados en SVG (funcionan sin conexión).
+function netLogo(red, where) {
+  const r = String(red || '').toLowerCase();
+  if (r.startsWith('master')) return `<svg class="netlogo mc ${where}" viewBox="0 0 48 30" role="img" aria-label="Mastercard"><circle cx="17" cy="15" r="13" fill="#EB001B"/><circle cx="31" cy="15" r="13" fill="#F79E1B"/><path d="M24 4.1a13 13 0 0 1 0 21.8a13 13 0 0 1 0-21.8z" fill="#FF5F00"/></svg>`;
+  if (r.startsWith('visa')) return `<svg class="netlogo visa ${where}" viewBox="0 0 64 22" role="img" aria-label="Visa"><text x="32" y="18.5" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" font-size="21" letter-spacing="-.5" fill="currentColor">VISA</text></svg>`;
+  if (r.startsWith('naranja')) return `<svg class="netlogo nx ${where}" viewBox="0 0 30 30" role="img" aria-label="Naranja X"><rect x="1" y="1" width="28" height="28" rx="8" fill="#FE5000" stroke="#fff" stroke-width="2"/><path d="M9.5 9.5l11 11M20.5 9.5l-11 11" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>`;
+  return red ? `<b class="${where === 'inchip' ? 'chip-red' : 'nettext'}">${esc(String(red).toUpperCase())}</b>` : '';
+}
+
 function ccard(card, r, opts = {}) {
   const net = (card.red || '').toUpperCase();
   const conc = r?.res?.conciliado;
   return `<a class="ccard ${opts.big ? 'big' : ''} ${card.activa ? '' : 'dim'}" href="#/tarjeta/${encodeURIComponent(card.id)}" style="--c:${esc(card.color || '#1565c0')}">
     <div class="bank">${esc(card.banco || card.nombre)}</div>
-    <div class="net">${esc(net)}</div>
+    <div class="net">${netLogo(card.red, 'card') || esc(net)}</div>
     <div class="chipimg"></div>
     ${conc ? '<span class="flag badge good" style="background:rgba(255,255,255,.18);color:#fff">✓ Conciliado</span>' : ''}
     <div class="amt">
@@ -671,7 +680,7 @@ const CAT_ICONS = ['🏷️', '🛍️', '🍽️', '⛽', '💊', '🐾', '👶
 const CAT_COLORS = ['#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#66BB6A', '#29B6F6', '#EC407A', '#8D6E63', '#78909C'];
 const catChips = (sel) => state.cats.map((c) => `<button type="button" class="chip ${c.nombre === sel ? 'on' : ''}" data-v="${esc(c.nombre)}">${esc(c.icono)} ${esc(c.nombre)}</button>`).join('') + '<button type="button" class="chip chip-add" data-new="1">+ Nueva</button>';
 // Red de la tarjeta (VISA, MASTER…) en el chip, salvo que ya esté en el nombre del banco (Naranja X).
-const redChip = (c) => c.red && !String(c.banco).toUpperCase().includes(String(c.red).toUpperCase()) ? `<b class="chip-red">${esc(String(c.red).toUpperCase())}</b>` : '';
+const redChip = (c) => (c.red ? netLogo(c.red, 'inchip') : '');
 const TIPO_OPTS = [
   ['compra', 'Compra', { tipo: 'Compra', frecuencia: 'Única' }],
   ['mensual', 'Débito mensual', { tipo: 'Débito automático', frecuencia: 'Mensual' }],
