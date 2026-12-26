@@ -1,5 +1,5 @@
 // Service worker: la app abre sin conexión. Los datos se guardan aparte (localStorage) y se sincronizan con Sheets.
-const VERSION = 'gtc-1.36'; // igual que js/version.js
+const VERSION = 'gtc-1.37'; // igual que js/version.js
 const ASSETS = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/model.js', 'js/store.js', 'js/sheets.js', 'js/demo.js', 'js/resumenes.js', 'js/version.js',
   'js/config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
