@@ -324,7 +324,7 @@ function viewMovimientos() {
   }
   const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(t)}</option>`;
   return `<div class="page-title"><h1>Movimientos</h1><span class="spacer"></span><span class="muted small">${list.length}</span></div>
-    <div class="search">${I.search}<input class="input" id="movQ" placeholder="Buscar comercio, detalle o nota" value="${esc(f.q)}"></div>
+    <div class="search">${I.search}<input class="input" id="movQ" placeholder="Buscar comercio, detalle o nota" value="${esc(f.q)}"><button type="button" class="search-clear" data-act="clearQ" data-for="movQ" aria-label="Borrar búsqueda" ${f.q ? '' : 'hidden'}>×</button></div>
     <div class="filters">
       <select class="input" data-filter="vista">${opt('vigentes', 'Vigentes en el mes', f.vista)}${opt('mes', 'Con cuota este mes', f.vista)}${opt('todos', 'Todos', f.vista)}${opt('revisar', 'Para revisar', f.vista)}</select>
       <select class="input" data-filter="tarjeta">${opt('', 'Todas las tarjetas', f.tarjeta)}${M.activeCards(state).map((c) => opt(c.nombre, c.nombre, f.tarjeta)).join('')}</select>
@@ -444,7 +444,7 @@ function viewResumenes() {
   if (!d && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
   if (d && (d.folderId !== folder || (d.items[0] && !('parent' in d.items[0]))) && !ui.res.loading && !err) setTimeout(loadResumenes, 0);
   const cardsWith = state.cards.filter((c) => c.activa !== false);
-  const filters = `<div class="search">${I.search}<input class="input" id="resQ" placeholder="Buscar: banco, año, pago, dólares…" value="${esc(ui.res.q)}" autocomplete="off"></div>
+  const filters = `<div class="search">${I.search}<input class="input" id="resQ" placeholder="Buscar: banco, año, pago, dólares…" value="${esc(ui.res.q)}" autocomplete="off"><button type="button" class="search-clear" data-act="clearQ" data-for="resQ" aria-label="Borrar búsqueda" ${ui.res.q ? '' : 'hidden'}>×</button></div>
     <div class="filters">
       <select class="input" id="resCard"><option value="">Todas las tarjetas</option>${cardsWith.map((c) => `<option value="${esc(c.id)}" ${ui.res.card === c.id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>
       <div class="seg">${[['resumen', 'Resúmenes'], ['todos', 'Todo']].map(([k, t]) => `<button type="button" data-act="resKind" data-v="${k}" class="${ui.res.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -618,7 +618,7 @@ function afterRender() {
     box.addEventListener('mouseleave', () => { tip?.remove(); tip = null; });
   });
   const rq = $('#resQ');
-  if (rq) rq.addEventListener('input', () => { ui.res.q = rq.value; const l = $('#resList'); if (l) l.innerHTML = resList(); });
+  if (rq) rq.addEventListener('input', () => { ui.res.q = rq.value; rq.nextElementSibling.hidden = !rq.value; const l = $('#resList'); if (l) l.innerHTML = resList(); });
   const rc = $('#resCard');
   if (rc) rc.addEventListener('change', () => { ui.res.card = rc.value; const l = $('#resList'); if (l) l.innerHTML = resList(); });
   const q = $('#movQ');
@@ -1040,6 +1040,11 @@ document.addEventListener('click', async (e) => {
     const tiene = tokens.some((t) => t.replace(/\s*\d{3,}$/, '').trim() === n);
     const nuevos = tiene ? tokens.filter((t) => t.replace(/\s*\d{3,}$/, '').trim() !== n) : [...tokens, n];
     store.saveCard({ ...c, adicionales: nuevos.join(', ') });
+  }
+  else if (act === 'clearQ') {
+    const id = el.dataset.for;
+    if (id === 'movQ') { ui.movFilter.q = ''; render(); } else { ui.res.q = ''; const i = $('#resQ'); if (i) i.value = ''; el.hidden = true; const l = $('#resList'); if (l) l.innerHTML = resList(); }
+    $('#' + id)?.focus();
   }
   else if (act === 'toggleDeb') { localStorage.setItem('gtc.debCerrado', debCerrado() ? '0' : '1'); render(); }
   else if (act === 'updCheck') { buscarActualizacion(true); }

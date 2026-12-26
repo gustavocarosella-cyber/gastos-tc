@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.29';
+export const VERSION = '1.30';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Buscadores de Movimientos y Resúmenes: cruz para borrar la búsqueda de un toque.',
   'Adicionales: se configuran en Más (nombre, color y tarjetas). Al cargar un gasto se elige Titular o el adicional.',
   'Los gastos de cada adicional se ven con su color en la app y en Vista TC, al final de cada tarjeta.',
   'Al deslizar un texto hasta el final, el último carácter ya no se ve borroso.',
