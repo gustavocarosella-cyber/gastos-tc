@@ -154,10 +154,17 @@ function heroBlock(g) {
 // Logos de la red de la tarjeta, dibujados en SVG (funcionan sin conexión).
 function netLogo(red, where) {
   const r = String(red || '').toLowerCase();
-  if (r.startsWith('master')) return `<svg class="netlogo mc ${where}" viewBox="0 0 48 30" role="img" aria-label="Mastercard"><circle cx="17" cy="15" r="13" fill="#EB001B"/><circle cx="31" cy="15" r="13" fill="#F79E1B"/><path d="M24 4.1a13 13 0 0 1 0 21.8a13 13 0 0 1 0-21.8z" fill="#FF5F00"/></svg>`;
-  if (r.startsWith('visa')) return `<svg class="netlogo visa ${where}" viewBox="0 0 64 22" role="img" aria-label="Visa"><text x="32" y="18.5" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" font-size="21" letter-spacing="-.5" fill="currentColor">VISA</text></svg>`;
-  if (r.startsWith('naranja')) return `<svg class="netlogo nx ${where}" viewBox="0 0 30 30" role="img" aria-label="Naranja X"><rect x="1" y="1" width="28" height="28" rx="8" fill="#FE5000" stroke="#fff" stroke-width="2"/><path d="M9.5 9.5l11 11M20.5 9.5l-11 11" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>`;
-  return red ? `<b class="${where === 'inchip' ? 'chip-red' : 'nettext'}">${esc(String(red).toUpperCase())}</b>` : '';
+  const chip = where === 'inchip';
+  if (r.startsWith('master')) {
+    // En los chips van solo los círculos: la palabra no se leería a ese tamaño.
+    const circles = '<circle cx="22" cy="17" r="14" fill="#EB001B"/><circle cx="38" cy="17" r="14" fill="#F79E1B"/><path d="M30 5.51A14 14 0 0 1 30 28.49A14 14 0 0 1 30 5.51z" fill="#FF5F00"/>';
+    return chip
+      ? `<svg class="netlogo mc ${where}" viewBox="8 3 44 28" role="img" aria-label="Mastercard">${circles}</svg>`
+      : `<svg class="netlogo mc ${where}" viewBox="0 0 60 45" role="img" aria-label="Mastercard">${circles}<text x="30" y="43" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="500" font-size="10" letter-spacing=".2" fill="currentColor">mastercard</text></svg>`;
+  }
+  if (r.startsWith('visa')) return `<svg class="netlogo visa ${where}" viewBox="0 0 60 38" role="img" aria-label="Visa"><rect x=".75" y=".75" width="58.5" height="36.5" rx="4" fill="#fff" stroke="#d5dae3" stroke-width="1.5"/><rect x="4" y="4" width="52" height="7" fill="#1A4E9C"/><rect x="4" y="27" width="52" height="7" fill="#F2AE2E"/><text x="30" y="25" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" font-size="16" letter-spacing="-.3" fill="#1A4E9C">VISA</text></svg>`;
+  if (r.startsWith('naranja')) return `<svg class="netlogo nx ${where}" viewBox="0 0 96 30" role="img" aria-label="Naranja X"><rect x=".75" y=".75" width="94.5" height="28.5" rx="7" fill="#fff" stroke="#d5dae3" stroke-width="1.5"/><text x="48" y="21.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="19" letter-spacing="-.4"><tspan fill="#FE5000">Naranja</tspan><tspan fill="#5B2C8E">X</tspan></text></svg>`;
+  return red ? `<b class="${chip ? 'chip-red' : 'nettext'}">${esc(String(red).toUpperCase())}</b>` : '';
 }
 
 function ccard(card, r, opts = {}) {

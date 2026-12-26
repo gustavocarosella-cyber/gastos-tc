@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.35';
+export const VERSION = '1.36';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Logos de Visa, Mastercard y Naranja X redibujados según los originales; «Conciliado» ya no queda encimado al logo.',
   'Movimientos: filtro por titular, por cada adicional o todos.',
   'Logos de Visa, Mastercard y Naranja X en las tarjetas y en los chips de Nuevo gasto.',
   'Atajos de comercio: ahora están todos en una fila que se desliza en horizontal (con el dedo, la rueda o arrastrando con el mouse).',
