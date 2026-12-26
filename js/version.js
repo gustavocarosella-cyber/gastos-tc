@@ -1,7 +1,9 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.19';
+export const VERSION = '1.20';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Comercio se escribe siempre en mayúsculas.',
+  'Detalle tiene un botón Aa que alterna MAYÚSCULAS, Cada Palabra y minúsculas.',
   'Categoría: tocar la elegida la deselecciona; el gasto puede quedar sin categoría.',
   'Formulario: Fecha y Resumen de la 1ª cuota ya no se salen de la pantalla en el celular.',
   'Al cargar un gasto, cada tarjeta muestra si es VISA, MASTER, etc.',

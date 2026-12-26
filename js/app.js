@@ -665,8 +665,8 @@ function openMovForm(existing) {
       </div>
       <div class="hint" id="fHint"></div>
     </div>
-    <div class="field"><label>Comercio</label><input class="input" id="fComercio" autocomplete="off" value="${esc(f.comercio)}" placeholder="Ej.: MERCADOPAGO, CARREFOUR…"><div class="suggest" id="fSug"></div></div>
-    <div class="field"><label>Detalle</label><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"></div>
+    <div class="field"><label>Comercio</label><input class="input upper" id="fComercio" autocomplete="off" autocapitalize="characters" value="${esc(f.comercio)}" placeholder="Ej.: MERCADOPAGO, CARREFOUR…"><div class="suggest" id="fSug"></div></div>
+    <div class="field"><label>Detalle</label><div class="input-btn"><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"><button type="button" class="case-btn" id="fCase" title="Cambiar mayúsculas / minúsculas" aria-label="Cambiar mayúsculas y minúsculas">Aa</button></div></div>
     <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${redChip(c)}${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div></div>
     <div class="field"><label>Tipo</label><div class="seg full" id="fTipo">${TIPO_OPTS.map(([k, t]) => `<button type="button" data-v="${k}" class="${tipoKey(f) === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="field" id="fCuotasWrap"><label>Cuotas</label><div class="chip-row" id="fCuotas">${cuotaOpts.map((n) => `<button type="button" class="chip ${Number(f.cuotas) === n ? 'on' : ''}" data-v="${n}">${n === 1 ? '1 pago' : n}</button>`).join('')}
@@ -750,6 +750,16 @@ function openMovForm(existing) {
     $('#fPrimer', sh).addEventListener('change', () => { manualPrimer = true; refresh(); });
 
     const com = $('#fComercio', sh);
+    // Comercio siempre en mayúsculas, sin mover el cursor.
+    com.addEventListener('input', () => { const p0 = com.selectionStart, p1 = com.selectionEnd; const up = com.value.toUpperCase(); if (up !== com.value) { com.value = up; com.setSelectionRange(p0, p1); } });
+    // Detalle: el botón alterna TODO MAYÚSCULAS → Cada Palabra → todo minúsculas.
+    $('#fCase', sh).addEventListener('click', () => {
+      const d = $('#fDetalle', sh); const v = d.value; if (!v) return;
+      const up = v.toLocaleUpperCase('es'), low = v.toLocaleLowerCase('es');
+      const title = low.replace(/(^|[\s\-\/(.,"'])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('es'));
+      d.value = v === up ? title : v === title && title !== low ? low : up;
+      $('#fCase', sh).textContent = d.value === up ? 'AA' : d.value === low ? 'aa' : 'Aa';
+    });
     const showSug = () => {
       const v = com.value.trim().toUpperCase();
       const list = (v ? sug.filter((s) => s.comercio.toUpperCase().includes(v) && s.comercio.toUpperCase() !== v) : sug).slice(0, 6);
