@@ -580,8 +580,13 @@ function setTheme(pref) { localStorage.setItem('gtc.theme', pref); applyTheme();
 darkMQ.addEventListener('change', () => { if (themePref() === 'auto') { applyTheme(); render(); } });
 applyTheme();
 
+// Desvanecido a la derecha solo mientras queda texto por ver: al llegar al final, el último carácter se ve nítido.
+function marcarFade(el) { el.classList.toggle('fade', el.scrollLeft + el.clientWidth < el.scrollWidth - 2); }
+document.addEventListener('scroll', (e) => { const el = e.target; if (el.classList && (el.classList.contains('t1') || el.classList.contains('t2'))) marcarFade(el); }, true);
+
 // ---------- tooltips del gráfico ----------
 function afterRender() {
+  $$('.item .t1, .item .t2').forEach(marcarFade);
   $$('.colchart').forEach((box) => {
     let tip = null;
     box.addEventListener('mousemove', (e) => {

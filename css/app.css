@@ -367,4 +367,5 @@ details.more summary::-webkit-details-marker { display: none; }
 /* Textos largos de las listas: se deslizan en horizontal con el dedo (o la rueda + Shift) para leerlos completos. */
 .item .t1, .item .t2 { overflow-x: auto; overflow-y: hidden; text-overflow: clip; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
 .item .t1::-webkit-scrollbar, .item .t2::-webkit-scrollbar { display: none; }
-.item .t1, .item .t2 { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
+.item .t1.fade, .item .t2.fade { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
+.item .t1, .item .t2 { padding-right: 2px; }

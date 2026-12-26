@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.27';
+export const VERSION = '1.28';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Al deslizar un texto hasta el final, el último carácter ya no se ve borroso.',
   'Listas: los textos cortados se pueden deslizar en horizontal para leerlos completos.',
   'Cuotas: se agrega el renglón con el detalle de la compra.',
   'Resúmenes: muestra "Vto. dd/mm/aaaa" en lugar de "Resumen · vence…".',
