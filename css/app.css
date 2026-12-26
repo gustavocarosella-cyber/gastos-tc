@@ -364,3 +364,7 @@ details.more summary::-webkit-details-marker { display: none; }
 .group-toggle { width: 100%; border-left: 0; border-right: 0; border-top: 0; cursor: pointer; text-align: left; font-family: inherit; justify-content: space-between; }
 .group-toggle:hover { background: var(--surface-3); }
 .group-toggle .caret { font-style: normal; display: inline-block; width: 16px; }
+/* Textos largos de las listas: se deslizan en horizontal con el dedo (o la rueda + Shift) para leerlos completos. */
+.item .t1, .item .t2 { overflow-x: auto; overflow-y: hidden; text-overflow: clip; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+.item .t1::-webkit-scrollbar, .item .t2::-webkit-scrollbar { display: none; }
+.item .t1, .item .t2 { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }

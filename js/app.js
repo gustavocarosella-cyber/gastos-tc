@@ -360,7 +360,8 @@ function viewCuotas() {
       const cat = catOf(m.categoria);
       return `<button class="item" data-act="edit" data-id="${esc(m.id)}">
         <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color)} 18%, transparent)">${esc(cat.icono || '•')}</span>
-        <span class="main"><span class="t1">${esc(m.comercio)}${m.detalle && m.detalle !== '?' ? ` · <span class="muted">${esc(m.detalle)}</span>` : ''}</span>
+        <span class="main"><span class="t1">${esc(m.comercio)}</span>
+          ${m.detalle && m.detalle !== '?' ? `<span class="t2">${esc(m.detalle)}</span>` : ''}
           <span class="t2">${esc(shortCard(m.tarjeta))} · cuota ${n} de ${m.cuotas} · termina ${M.ymLabel(fin)}</span>
           <span class="progress"><i style="width:${pct}%"></i></span></span>
         <span class="right"><b class="num">${money(saldo, m.moneda)}</b><span class="tiny muted">${rest} restante${rest === 1 ? '' : 's'}</span></span>
@@ -412,7 +413,7 @@ function resList() {
     ${g.list.map((it) => `<div class="item">
       <span class="ic" style="background:${it.card ? `color-mix(in srgb, ${esc(it.card.color || '#1565c0')} 22%, transparent)` : 'var(--surface-2)'}">${it.kind === 'pago' ? '🧾' : it.ext === 'pdf' ? '📄' : '📝'}</span>
       <span class="main"><span class="t1">${esc(it.card ? it.card.nombre : it.label || it.name)}</span>
-        <span class="t2">${esc(it.tipo.toLowerCase().replace(/^./, (c) => c.toUpperCase()))}${it.fecha ? ` · vence ${esc(fecha(it.fecha))}` : ''}${it.ext && it.ext !== 'pdf' ? ` · .${esc(it.ext)}` : ''}</span></span>
+        <span class="t2">${[it.kind === 'resumen' ? '' : esc(it.tipo.toLowerCase().replace(/^./, (c) => c.toUpperCase())), it.fecha ? `Vto. ${esc(fechaVer(it.fecha))}` : '', it.ext && it.ext !== 'pdf' ? `.${esc(it.ext)}` : ''].filter(Boolean).join(' · ') || 'Resumen'}</span></span>
       <span class="right res-links"><a href="${esc(it.url)}" target="_blank" rel="noopener">${it.kind === 'resumen' ? 'Abrir resumen' : 'Abrir archivo'} ↗</a><a href="${esc(R.folderUrl(it.parent || ui.res.data.folderId))}" target="_blank" rel="noopener">Abrir ubicación ↗</a></span></div>`).join('')}`).join('')
     + (groups.length > shown.length ? `<button class="table-toggle" data-act="resMore">Ver los ${groups.length - shown.length} meses anteriores</button>` : '');
 }

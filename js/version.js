@@ -1,7 +1,10 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.26';
+export const VERSION = '1.27';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Listas: los textos cortados se pueden deslizar en horizontal para leerlos completos.',
+  'Cuotas: se agrega el renglón con el detalle de la compra.',
+  'Resúmenes: muestra "Vto. dd/mm/aaaa" en lugar de "Resumen · vence…".',
   'Nuevo gasto: ninguna categoría viene elegida de antemano.',
   'El botón Aa ya no mueve la pantalla ni cierra el teclado.',
   'La sesión de Google se renueva sola al usar la app, para que los gastos se suban a la planilla sin tocar nada.',
