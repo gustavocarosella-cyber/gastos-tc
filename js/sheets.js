@@ -1,5 +1,5 @@
 // Acceso a Google: login con Google Identity Services y lectura/escritura con la API de Sheets.
-import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS } from './model.js';
+import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS } from './model.js';
 
 // Sheets para leer y escribir la planilla; Drive solo lectura para ver los resúmenes en PDF.
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
@@ -14,6 +14,8 @@ export const SHEETS = {
   cots: { title: 'Cotizaciones', cols: COT_COLS, last: 'E', key: (r) => String(r[1]) },
   cats: { title: 'Categorías', cols: CAT_COLS, last: 'C', key: (r) => String(r[0]) },
   adics: { title: 'Adicionales', cols: ADIC_COLS, last: 'B', key: (r) => String(r[0]), optional: true },
+  // Chips de comercio: Fijo = agregado a mano, Oculto = eliminado por el usuario.
+  atajos: { title: 'Atajos', cols: ATAJO_COLS, last: 'B', key: (r) => String(r[0] || '').trim().toUpperCase(), optional: true },
 };
 function normKeyYM(v) {
   if (typeof v === 'number') {

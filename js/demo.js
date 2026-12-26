@@ -45,5 +45,5 @@ export function demoData() {
     ['Seguros', '🛡️', '#5E35B1'], ['Suscripciones digitales', '🎬', '#D81B60'], ['Clubes y deportes', '🏋️', '#7CB342'],
     ['Regalos', '🎁', '#F4511E'], ['Ropa', '👕', '#AB47BC'], ['Educación', '📚', '#3949AB'], ['Viajes', '✈️', '#039BE5'],
     ['Cargos bancarios', '🏦', '#757575'], ['Otros', '•', '#9E9E9E']];
-  return { movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']] };
+  return { movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [] };
 }

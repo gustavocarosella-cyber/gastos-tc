@@ -383,3 +383,8 @@ details.more summary::-webkit-details-marker { display: none; }
 .search input { padding-right: 42px; }
 .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--surface-3); color: var(--text-secondary); font-size: 20px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .search-clear[hidden] { display: none; }
+.suggest .sug-edit { background: none; border: 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 13px; padding: 6px 4px; align-self: center; }
+.suggest .sug-help { flex-basis: 100%; font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+.suggest .sug-del span { opacity: .7; margin-left: 2px; }
+.suggest .sug-add { border-style: dashed; }
+.suggest .sug-off { opacity: .6; text-decoration: line-through; }

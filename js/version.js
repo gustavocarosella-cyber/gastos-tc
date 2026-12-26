@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.31';
+export const VERSION = '1.32';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Atajos de comercio en Nuevo gasto: «✎ Editar atajos» para eliminar los que no quieras o agregar otros a mano (se guardan en la planilla, hoja Atajos).',
   'La barra de arriba ya no se agranda cuando la búsqueda deja pocos resultados.',
   'Buscadores de Movimientos y Resúmenes: cruz para borrar la búsqueda de un toque.',
   'Adicionales: se configuran en Más (nombre, color y tarjetas). Al cargar un gasto se elige Titular o el adicional.',

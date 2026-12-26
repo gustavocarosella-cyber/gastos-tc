@@ -692,7 +692,8 @@ function openMovForm(existing) {
   if (f.adicional === 'Titular') f.adicional = '';
   let manualPrimer = !isNew;
   let manualCat = !isNew;
-  const sug = store.comercioSugerencias();
+  let sug = store.comercioSugerencias();
+  let editSug = false;
   const montoStr = existing ? String(Math.abs(existing.monto)).replace('.', ',') : '';
   const cuotaOpts = [1, 3, 6, 9, 12, 18, 24];
 
@@ -855,8 +856,22 @@ function openMovForm(existing) {
     });
     const showSug = () => {
       const v = com.value.trim().toUpperCase();
+      const box = $('#fSug', sh);
+      if (editSug) {
+        // Modo edición: tocar un chip lo oculta (los gastos no cambian); los ocultos se pueden recuperar.
+        const list = (v ? sug.filter((s) => s.comercio.toUpperCase().includes(v)) : sug).slice(0, 30);
+        const ya = sug.some((s) => s.comercio.toUpperCase() === v);
+        const ocu = store.atajosOcultos().filter((o) => !v || o.includes(v));
+        box.innerHTML = `<div class="sug-help">Tocá un atajo para eliminarlo. Para agregar uno, escribilo en Comercio y tocá «+ Agregar».</div>`
+          + list.map((s) => `<button type="button" class="chip sug-del" data-del="${esc(s.comercio)}">${esc(s.comercio)} <span aria-hidden="true">×</span></button>`).join('')
+          + (v && !ya ? `<button type="button" class="chip sug-add" data-add="${esc(v)}">+ Agregar «${esc(v)}»</button>` : '')
+          + (ocu.length ? `<div class="sug-help">Eliminados (tocá para recuperar):</div>` + ocu.map((o) => `<button type="button" class="chip sug-off" data-res="${esc(o)}">↺ ${esc(o)}</button>`).join('') : '')
+          + `<button type="button" class="link sug-edit" data-done="1">Listo</button>`;
+        return;
+      }
       const list = (v ? sug.filter((s) => s.comercio.toUpperCase().includes(v) && s.comercio.toUpperCase() !== v) : sug).slice(0, 6);
-      $('#fSug', sh).innerHTML = list.map((s) => `<button type="button" class="chip" data-v="${esc(s.comercio)}">${esc(s.comercio)}</button>`).join('');
+      box.innerHTML = list.map((s) => `<button type="button" class="chip" data-v="${esc(s.comercio)}">${esc(s.comercio)}</button>`).join('')
+        + `<button type="button" class="link sug-edit" data-edit="1">✎ Editar atajos</button>`;
     };
     const applySug = (name) => {
       const s = sug.find((x) => x.comercio.toUpperCase() === name.toUpperCase());
@@ -867,7 +882,14 @@ function openMovForm(existing) {
     com.addEventListener('change', () => applySug(com.value));
     $('#fSug', sh).addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      com.value = b.dataset.v; applySug(b.dataset.v); showSug();
+      const d = b.dataset;
+      if (d.edit) { editSug = true; showSug(); return; }
+      if (d.done) { editSug = false; showSug(); return; }
+      if (d.del) { store.saveAtajo(d.del, 'Oculto'); sug = store.comercioSugerencias(); showSug(); toast(`Atajo «${d.del}» eliminado (tus gastos no cambian)`); return; }
+      if (d.add) { store.saveAtajo(d.add, 'Fijo'); sug = store.comercioSugerencias(); showSug(); toast(`Atajo «${d.add}» agregado`); return; }
+      if (d.res) { store.deleteAtajo(d.res); sug = store.comercioSugerencias(); showSug(); return; }
+      if (d.v == null) return;
+      com.value = d.v; applySug(d.v); showSug();
     });
     showSug();
     refresh();

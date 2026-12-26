@@ -9,7 +9,7 @@ const CFG_KEY = 'gtc.config.v1';
 
 const listeners = new Set();
 export const state = {
-  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [],
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [],
   lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
 };
 let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
@@ -43,6 +43,7 @@ function ingest(raw) {
   state.cots = raw.cots.map((r) => M.rowToObj(M.COT_COLS, r)).filter((c) => c.nombre);
   state.cats = raw.cats.map((r) => M.rowToObj(M.CAT_COLS, r)).filter((c) => c.nombre);
   state.adics = (raw.adics || []).map((r) => M.rowToObj(M.ADIC_COLS, r)).filter((a) => a.nombre);
+  state.atajos = (raw.atajos || []).map((r) => M.rowToObj(M.ATAJO_COLS, r)).filter((a) => a.comercio);
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
 }
@@ -178,6 +179,12 @@ export function saveAdic(a) {
   enqueue({ sheet: 'adics', type: 'upsert', key: a.nombre, row: [a.nombre, a.color || '#C2185B'] });
 }
 export const deleteAdic = (nombre) => enqueue({ sheet: 'adics', type: 'delete', key: nombre });
+// Atajos (chips de comercio). tipo: 'Fijo' | 'Oculto'. Nunca tocan los gastos.
+export function saveAtajo(comercio, tipo) {
+  const c = String(comercio || '').trim().toUpperCase(); if (!c) return;
+  enqueue({ sheet: 'atajos', type: 'upsert', key: c, row: [c, tipo] });
+}
+export const deleteAtajo = (comercio) => enqueue({ sheet: 'atajos', type: 'delete', key: String(comercio || '').trim().toUpperCase() });
 export function saveCat(c) {
   enqueue({ sheet: 'cats', type: 'upsert', key: c.nombre, row: [c.nombre, c.icono || '•', c.color || '#9e9e9e'] });
 }
@@ -208,5 +215,16 @@ export function comercioSugerencias() {
     const prev = map.get(k) || { comercio: m.comercio.trim(), n: 0 };
     map.set(k, { ...prev, n: prev.n + 1, categoria: m.categoria, tarjeta: m.tarjeta, cuotas: m.cuotas, moneda: m.moneda });
   }
-  return [...map.values()].sort((a, b) => b.n - a.n);
+  const ocultos = new Set();
+  const fijos = [];
+  for (const a of state.atajos) {
+    const k = a.comercio.trim().toUpperCase();
+    if (a.tipo === 'Oculto') ocultos.add(k);
+    else if (a.tipo === 'Fijo') fijos.push(k);
+  }
+  for (const k of ocultos) map.delete(k);
+  // Los agregados a mano van primero.
+  for (const k of fijos) map.set(k, { ...(map.get(k) || { comercio: k, n: 0 }), fijo: true });
+  return [...map.values()].sort((a, b) => (b.fijo ? 1 : 0) - (a.fijo ? 1 : 0) || b.n - a.n);
 }
+export const atajosOcultos = () => state.atajos.filter((a) => a.tipo === 'Oculto').map((a) => a.comercio.trim().toUpperCase());
