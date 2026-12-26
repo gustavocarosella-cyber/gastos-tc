@@ -168,6 +168,55 @@ export function visibleEn(m, ym) {
   if (m.frecuencia === 'Única') return cuotaN(m, ym) <= m.cuotas;
   return true;
 }
+// ---------- próximo débito automático ----------
+// Fecha de referencia (un día en que se cobró o se cobrará): la fecha del gasto o, si no tiene,
+// una fecha escrita en el detalle ("renueva el 27-12-26", "PXMO CARGO 4/2/27", "el 3 de cada mes").
+const pad2 = (n) => String(n).padStart(2, '0');
+function fechaDeTexto(t) {
+  const re = /(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/g;
+  const hallados = [];
+  let x;
+  while ((x = re.exec(t))) {
+    const d = +x[1], mo = +x[2]; let y = +x[3]; if (y < 100) y += 2000;
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2000 && y <= 2100) {
+      const antes = t.slice(Math.max(0, x.index - 30), x.index).toLowerCase();
+      hallados.push({ d, mo, y, clave: /(renueva|pr[oó]x|pxmo|vto|venc|cargo|cobro|pago)/.test(antes) && !/desde|primer/.test(antes.slice(-12)) });
+    }
+  }
+  return hallados.find((h) => h.clave) || hallados[0] || null;
+}
+const diasDelMes = (y, mo) => new Date(y, mo, 0).getDate();
+export function proximoDebito(m, hoy = new Date()) {
+  if (m.frecuencia !== 'Mensual' && m.frecuencia !== 'Anual') return null;
+  if (!isActive(m)) return null;
+  const t = `${m.detalle || ''} ${m.comercio || ''}`;
+  let ref = null;
+  if (m.fecha) { const [y, mo, d] = m.fecha.split('-').map(Number); ref = { d, mo, y }; }
+  else ref = fechaDeTexto(t);
+  if (!ref && m.frecuencia === 'Mensual') {
+    const cm = t.match(/(?:el|d[ií]a)\s+(\d{1,2})\s+de\s+cada\s+mes/i);
+    if (cm) ref = { d: +cm[1], mo: hoy.getMonth() + 1, y: hoy.getFullYear() };
+  }
+  const h = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  if (ref) {
+    let y = ref.y, mo = ref.mo;
+    const mk = () => new Date(y, mo - 1, Math.min(ref.d, diasDelMes(y, mo)));
+    let f = mk();
+    const paso = () => { if (m.frecuencia === 'Mensual') { mo += 1; if (mo > 12) { mo = 1; y += 1; } } else y += 1; f = mk(); };
+    let guard = 0;
+    while (f <= h && guard++ < 1000) paso();
+    // Si la referencia quedó muy adelante (p. ej. una fecha futura escrita a mano), se respeta tal cual.
+    return { fecha: `${f.getFullYear()}-${pad2(f.getMonth() + 1)}-${pad2(f.getDate())}`, dias: Math.round((f - h) / 86400000) };
+  }
+  // Sin fecha: al menos el resumen en que cae el próximo cobro anual.
+  if (m.frecuencia === 'Anual' && m.primerResumen) {
+    let ym = m.primerResumen; const cur = currentResumen(hoy); let g = 0;
+    while (ymIndex(ym) < ymIndex(cur) && g++ < 200) ym = ymAdd(ym, 12);
+    return { ym };
+  }
+  return null;
+}
+
 // Mes del último resumen con cuota (sólo compras en cuotas).
 export const ultimoResumen = (m) => m.frecuencia === 'Única' ? ymAdd(m.primerResumen, m.cuotas - 1) : null;
 

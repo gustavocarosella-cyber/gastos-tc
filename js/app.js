@@ -254,8 +254,13 @@ function movItem(m, ym = ui.ym, opts = {}) {
   const cuota = M.cuotaDelMes(m, ym);
   const n = M.cuotaN(m, ym);
   let sub;
-  if (m.frecuencia === 'Mensual') sub = 'Débito mensual';
-  else if (m.frecuencia === 'Anual') sub = `Débito anual · ${M.ymLabel(m.primerResumen)}`;
+  if (m.frecuencia === 'Mensual' || m.frecuencia === 'Anual') {
+    const p = M.proximoDebito(m);
+    const base = m.frecuencia === 'Mensual' ? 'Débito mensual' : 'Débito anual';
+    if (p?.fecha) sub = `${base} · próximo ${fechaVer(p.fecha)}${p.dias === 1 ? ' (mañana)' : p.dias <= 7 ? ` (en ${p.dias} días)` : ''}`;
+    else if (p?.ym) sub = `${base} · próximo en resumen de ${M.ymLabel(p.ym)}`;
+    else sub = base;
+  }
   else if (m.cuotas > 1) sub = n >= 1 && n <= m.cuotas ? `Cuota ${n} de ${m.cuotas}` : n < 1 ? `Empieza ${M.ymLabel(m.primerResumen)}` : `Terminó ${M.ymLabel(M.ultimoResumen(m))}`;
   else sub = fecha(m.fecha) || 'Un pago';
   const right = opts.total
