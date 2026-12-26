@@ -2,6 +2,7 @@ import * as M from './model.js';
 import * as store from './store.js';
 import * as S from './sheets.js';
 import * as R from './resumenes.js';
+import * as V from './version.js';
 
 const { state } = store;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -10,6 +11,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const ui = {
   ym: M.currentResumen(),
+  upd: { checking: false, remote: null, error: false, at: 0 },
   movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes' },
   showTable: {},
   res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
@@ -492,7 +494,72 @@ function viewMas() {
         <p class="small muted">En Windows: <b>N</b> carga un gasto, <b>←</b> y <b>→</b> cambian de mes.</p>
         <p class="small muted">En Android: mantené apretado el ícono de la app y arrastrá <b>+ Gasto TC</b> a la pantalla de inicio para tener un botón que abre directo el formulario.</p>
       </div>
+      ${viewAcerca(cfg)}
     </div>`;
+}
+
+// ---------- acerca de y actualizaciones ----------
+const fechaVer = (f) => f.split('-').reverse().join('/');
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function viewAcerca(cfg) {
+  const u = ui.upd;
+  const estado = u.checking ? 'Buscando…'
+    : u.remote && verMayor(u.remote.VERSION, V.VERSION) ? `Hay una versión nueva: <b>${esc(u.remote.VERSION)}</b>`
+    : u.error ? 'No se pudo consultar. Revisá la conexión.'
+    : u.remote ? 'Tenés la última versión ✓' : '';
+  const hayNueva = u.remote && verMayor(u.remote.VERSION, V.VERSION);
+  return `<div class="panel">
+    <div class="section" style="margin-top:0"><h2>Acerca de</h2></div>
+    <div class="about-head"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>Gastos TC</b><span class="small muted">Versión ${esc(V.VERSION)} · ${esc(fechaVer(V.FECHA))}</span></div></div>
+    <div class="about-upd">
+      ${hayNueva ? '<button class="btn primary" data-act="updNow">Actualizar ahora</button>' : `<button class="btn ghost" data-act="updCheck" ${u.checking ? 'disabled' : ''}>Buscar actualizaciones</button>`}
+      <span class="small muted" aria-live="polite">${estado}</span>
+    </div>
+    ${hayNueva && u.remote.NOVEDADES?.length ? `<p class="tiny muted" style="margin:8px 0 0">Qué trae: ${u.remote.NOVEDADES.map(esc).join(' · ')}</p>` : ''}
+    <div class="section"><h2>Novedades de esta versión</h2></div>
+    <ul class="about-list small">${V.NOVEDADES.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+    <div class="section"><h2>Diagnóstico</h2></div>
+    <dl class="kv-list small">
+      <dt>Planilla</dt><dd>${state.demo ? 'Modo ejemplo' : cfg.sheetId ? 'Conectada' : 'Sin configurar'}</dd>
+      <dt>Última sincronización</dt><dd>${state.lastSync ? esc(new Date(state.lastSync).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })) : '—'}</dd>
+      <dt>Modo</dt><dd>${instalada() ? 'App instalada' : 'Navegador'}</dd>
+    </dl>
+  </div>`;
+}
+const verMayor = (a, b) => {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d > 0; }
+  return false;
+};
+// Trae version.js recién publicado (sin caché) y lo compara con el que está corriendo.
+async function buscarActualizacion(manual) {
+  if (location.protocol === 'file:' || ui.upd.checking) return;
+  ui.upd.checking = true; ui.upd.error = false; if (manual) render();
+  try {
+    const r = await fetch(`js/version.js?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const txt = await r.text();
+    const remote = {
+      VERSION: txt.match(/VERSION\s*=\s*'([^']+)'/)?.[1],
+      NOVEDADES: [...(txt.match(/NOVEDADES\s*=\s*\[([\s\S]*?)\];/)?.[1] || '').matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")),
+    };
+    if (!remote.VERSION) throw new Error('sin versión');
+    ui.upd.remote = remote; ui.upd.at = Date.now();
+    if (verMayor(remote.VERSION, V.VERSION)) mostrarAvisoUpd(remote.VERSION);
+  } catch { ui.upd.error = true; }
+  ui.upd.checking = false;
+  if (manual || location.hash === '#/mas') render();
+}
+function mostrarAvisoUpd(v) {
+  const bar = $('#updbar'); if (!bar || bar.dataset.v === v) return;
+  bar.dataset.v = v;
+  bar.innerHTML = `<span>Versión nueva ${esc(v)}</span><button data-act="updNow">Actualizar</button><button class="x" data-act="updHide" aria-label="Cerrar">×</button>`;
+  bar.classList.add('show');
+}
+async function actualizarAhora() {
+  if ($('#layer')?.innerHTML && !confirm('Tenés un formulario abierto. ¿Actualizar igual? Lo que no guardaste se pierde.')) return;
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  location.reload();
 }
 
 // ---------- tema: auto (del sistema), claro u oscuro ----------
@@ -835,6 +902,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   } else if (act === 'setTheme') { setTheme(el.dataset.v); }
+  else if (act === 'updCheck') { buscarActualizacion(true); }
+  else if (act === 'updNow') { actualizarAhora(); }
+  else if (act === 'updHide') { $('#updbar').classList.remove('show'); }
   else if (act === 'saveDrive') {
     const id = R.parseFolderId($('#cfgDrive').value);
     if (!id) { toast('Pegá el link de la carpeta'); return; }
@@ -939,6 +1009,9 @@ boot();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+// Busca versión nueva al abrir y al volver a la app (como mucho cada 30 min).
+setTimeout(() => buscarActualizacion(false), 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - ui.upd.at > 30 * 60000) buscarActualizacion(false); });
 
 // Con mouse, la rueda desplaza en horizontal las filas de chips y la tira de tarjetas.
 document.addEventListener('wheel', (e) => {

@@ -332,3 +332,17 @@ details.more summary::-webkit-details-marker { display: none; }
 .res-links a:hover { text-decoration: underline; }
 @media (max-width: 600px) { .res-links { flex-direction: column; align-items: flex-end; gap: 6px; } .res-links a { font-size: 13px; } }
 :root[data-theme="light"] .ccard { outline-color: rgba(15, 23, 42, .12); }
+
+/* ---------- acerca de / actualización ---------- */
+.about-head { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.about-head img { border-radius: 12px; }
+.about-head span { display: block; }
+.about-upd { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.about-list { margin: 0; padding-left: 18px; color: var(--text-secondary); }
+.about-list li { margin: 3px 0; }
+.updbar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-20px); opacity: 0; pointer-events: none;
+  background: var(--accent); color: #fff; padding: 8px 8px 8px 16px; border-radius: 14px; font-weight: 600; z-index: 70; transition: all .2s;
+  display: flex; gap: 8px; align-items: center; box-shadow: var(--shadow); max-width: 94vw; font-size: 14px; white-space: nowrap; }
+.updbar.show { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
+.updbar button { background: #fff; color: var(--accent); border: 0; border-radius: 10px; padding: 6px 12px; font-weight: 700; }
+.updbar button.x { background: none; color: #fff; font-size: 20px; padding: 2px 8px; }
