@@ -354,3 +354,10 @@ details.more summary::-webkit-details-marker { display: none; }
 .input-btn .input { padding-right: 56px; }
 .case-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-width: 42px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); font-weight: 700; font-size: 13px; cursor: pointer; }
 .case-btn:active { background: var(--surface-3); }
+.chip-add { border-style: dashed; color: var(--accent); font-weight: 650; }
+.newcat { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); display: grid; gap: 10px; }
+.newcat[hidden] { display: none; }
+.newcat-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.newcat-row .input { flex: 1 1 90px; min-width: 0; }
+.newcat-row .btn { padding-left: 14px; padding-right: 14px; }
+.newcat-ico .chip { font-size: 18px; padding: 6px 10px; }

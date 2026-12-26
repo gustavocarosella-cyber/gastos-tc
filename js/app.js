@@ -634,6 +634,9 @@ function toast(msg, action) {
 }
 
 // ---------- carga rápida / edición ----------
+const CAT_ICONS = ['🏷️', '🛍️', '🍽️', '⛽', '💊', '🐾', '👶', '🎮', '🔧', '💼', '🏥', '🎓', '🎉', '💡', '📦', '🧾'];
+const CAT_COLORS = ['#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#66BB6A', '#29B6F6', '#EC407A', '#8D6E63', '#78909C'];
+const catChips = (sel) => state.cats.map((c) => `<button type="button" class="chip ${c.nombre === sel ? 'on' : ''}" data-v="${esc(c.nombre)}">${esc(c.icono)} ${esc(c.nombre)}</button>`).join('') + '<button type="button" class="chip chip-add" data-new="1">+ Nueva</button>';
 // Red de la tarjeta (VISA, MASTER…) en el chip, salvo que ya esté en el nombre del banco (Naranja X).
 const redChip = (c) => c.red && !String(c.banco).toUpperCase().includes(String(c.red).toUpperCase()) ? `<b class="chip-red">${esc(String(c.red).toUpperCase())}</b>` : '';
 const TIPO_OPTS = [
@@ -679,7 +682,11 @@ function openMovForm(existing) {
       <div class="field"><label id="fPrimerLbl">Resumen de la 1ª cuota</label><input class="input" type="month" id="fPrimer" value="${esc(f.primerResumen)}"></div>
     </div>
     <details class="more" ${isNew ? '' : 'open'}><summary>Más datos</summary>
-      <div class="field"><label>Categoría</label><div class="chip-row wrap" id="fCat">${state.cats.map((c) => `<button type="button" class="chip ${c.nombre === f.categoria ? 'on' : ''}" data-v="${esc(c.nombre)}">${esc(c.icono)} ${esc(c.nombre)}</button>`).join('')}</div></div>
+      <div class="field"><label>Categoría</label><div class="chip-row wrap" id="fCat">${catChips(f.categoria)}</div>
+        <div class="newcat" id="fNewCat" hidden>
+          <div class="newcat-row"><input class="input" id="fNewCatName" placeholder="Nombre de la categoría" maxlength="40"><button type="button" class="btn primary" id="fNewCatOk">Agregar</button><button type="button" class="btn ghost" id="fNewCatNo">Cancelar</button></div>
+          <div class="chip-row wrap newcat-ico" id="fNewCatIco">${CAT_ICONS.map((ic, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-v="${ic}">${ic}</button>`).join('')}</div>
+        </div></div>
       <div class="row2">
         <div class="field"><label>Estado</label><select class="input" id="fEstado">${M.ESTADOS.map((e) => `<option ${e === f.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
         <div class="field"><label>Tipo contable</label><select class="input" id="fTipoExt">${M.TIPOS.map((e) => `<option ${e === f.tipo ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
@@ -733,7 +740,35 @@ function openMovForm(existing) {
     });
     pick('#fTarjeta', 'tarjeta');
     pick('#fCuotas', 'cuotas', Number);
-    pick('#fCat', 'categoria');
+    // Chip "+ Nueva": agrega una categoría a la hoja Categorías y la deja elegida.
+    $('#fCat', sh).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.new) { e.stopImmediatePropagation(); $('#fNewCat', sh).hidden = false; $('#fNewCatName', sh).focus(); return; }
+      if (!b.dataset.v) return;
+      const off = b.classList.contains('on');
+      f.categoria = off ? '' : b.dataset.v; manualCat = true;
+      $$('#fCat button', sh).forEach((x) => x.classList.toggle('on', !off && x === b));
+      refresh();
+    });
+    $('#fNewCatIco', sh).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      $$('#fNewCatIco button', sh).forEach((x) => x.classList.toggle('on', x === b));
+    });
+    const closeNewCat = () => { $('#fNewCat', sh).hidden = true; $('#fNewCatName', sh).value = ''; };
+    $('#fNewCatNo', sh).addEventListener('click', closeNewCat);
+    const addCat = () => {
+      const nombre = $('#fNewCatName', sh).value.trim().replace(/\s+/g, ' ');
+      if (!nombre) { $('#fNewCatName', sh).focus(); return; }
+      const nom = nombre.charAt(0).toLocaleUpperCase('es') + nombre.slice(1);
+      const ya = state.cats.find((c) => c.nombre.toLocaleLowerCase('es') === nom.toLocaleLowerCase('es'));
+      if (!ya) store.saveCat({ nombre: nom, icono: $('#fNewCatIco button.on', sh)?.dataset.v || '•', color: CAT_COLORS[state.cats.length % CAT_COLORS.length] });
+      f.categoria = ya ? ya.nombre : nom; manualCat = true;
+      $('#fCat', sh).innerHTML = catChips(f.categoria);
+      closeNewCat(); refresh();
+      toast(ya ? `Ya existía "${ya.nombre}": quedó elegida` : `Categoría "${nom}" agregada`);
+    };
+    $('#fNewCatOk', sh).addEventListener('click', addCat);
+    $('#fNewCatName', sh).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
     $('#fTipo', sh).addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       $$('#fTipo button', sh).forEach((x) => x.classList.toggle('on', x === b));

@@ -173,6 +173,10 @@ export function saveReclamo(r) {
   enqueue({ sheet: 'reclamos', type: 'upsert', key: rec.id, row: M.recToRow(rec) });
 }
 
+export function saveCat(c) {
+  enqueue({ sheet: 'cats', type: 'upsert', key: c.nombre, row: [c.nombre, c.icono || '•', c.color || '#9e9e9e'] });
+}
+
 export async function refreshCotizaciones() {
   const data = await S.fetchDolares();
   const nombres = { oficial: 'Oficial', blue: 'Blue', bolsa: 'Bolsa', contadoconliqui: 'Contado con liquidación',
