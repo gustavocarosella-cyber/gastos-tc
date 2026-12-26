@@ -6,7 +6,7 @@ export function demoData() {
   const cards = [
     ['T01', 'Visa Banco Uno 1111', 'Visa', 'Banco Uno', '1111', '', 24, 5, '#1565C0', '', true, 1],
     ['T02', 'Master Banco Uno 2222', 'Master', 'Banco Uno', '2222', '', 24, 5, '#E65100', '', true, 2],
-    ['T03', 'Visa Banco Dos 3333', 'Visa', 'Banco Dos', '3333', 'Adicional 4444', 20, 2, '#6A1B9A', '', true, 3],
+    ['T03', 'Visa Banco Dos 3333', 'Visa', 'Banco Dos', '3333', 'Flor 4444', 20, 2, '#6A1B9A', '', true, 3],
     ['T04', 'Master Banco Tres 5555', 'Master', 'Banco Tres', '5555', '', 27, 8, '#00838F', '', true, 4],
   ];
   const n = (k) => cards[k][1];
@@ -14,7 +14,7 @@ export function demoData() {
   const mov = (fecha, card, comercio, detalle, cat, monto, cuotas, offset, extra = {}) => [
     `D${String(++id).padStart(3, '0')}`, fecha ? isoToSerial(fecha) : '', n(card), comercio, detalle, cat,
     extra.tipo || 'Compra', extra.frec || 'Única', extra.moneda || 'ARS', monto, cuotas, ymAdd(cur, offset),
-    !!extra.conc, 'Ejemplo', extra.estado || 'Activo', '', new Date().toISOString(),
+    !!extra.conc, 'Ejemplo', extra.estado || 'Activo', '', new Date().toISOString(), extra.adic || 'Titular',
   ];
   const movs = [
     mov('2026-07-12', 0, 'TIENDA ELECTRO', 'Heladera', 'Hogar', 1800000, 12, -5),
@@ -32,6 +32,7 @@ export function demoData() {
     mov('2026-12-01', 2, 'AEROLÍNEA', 'Pasajes', 'Viajes', 420, 1, 0, { moneda: 'USD' }),
     mov('2026-11-10', 2, 'TIENDA ONLINE', 'Devolución zapatillas', 'Ropa', -60000, 1, 0, { tipo: 'Reintegro' }),
     mov('', 2, 'CLUB SOCIAL', 'Cuota', 'Clubes y deportes', 52000, 1, 0, { tipo: 'Débito automático', frec: 'Mensual' }),
+    mov('2026-12-04', 2, 'PERFUMERÍA', 'FLOR: Crema', 'Salud', 48000, 3, 0, { adic: 'Flor' }),
     mov('2026-12-10', 3, 'JUGUETERÍA', 'Regalo de Navidad', 'Regalos', 156000, 6, 0),
     mov('2026-10-22', 3, 'GIMNASIO', 'Bicicleta fija', 'Clubes y deportes', 1200000, 9, -2),
   ];
@@ -44,5 +45,5 @@ export function demoData() {
     ['Seguros', '🛡️', '#5E35B1'], ['Suscripciones digitales', '🎬', '#D81B60'], ['Clubes y deportes', '🏋️', '#7CB342'],
     ['Regalos', '🎁', '#F4511E'], ['Ropa', '👕', '#AB47BC'], ['Educación', '📚', '#3949AB'], ['Viajes', '✈️', '#039BE5'],
     ['Cargos bancarios', '🏦', '#757575'], ['Otros', '•', '#9E9E9E']];
-  return { movs, cards, resumenes: [], reclamos: [], cots, cats };
+  return { movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']] };
 }

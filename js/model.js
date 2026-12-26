@@ -2,7 +2,7 @@
 // Un resumen se identifica por el mes de VENCIMIENTO, en formato "AAAA-MM".
 
 export const MOV_COLS = ['id', 'fecha', 'tarjeta', 'comercio', 'detalle', 'categoria', 'tipo', 'frecuencia',
-  'moneda', 'monto', 'cuotas', 'primerResumen', 'conciliado', 'origen', 'estado', 'notas', 'actualizado'];
+  'moneda', 'monto', 'cuotas', 'primerResumen', 'conciliado', 'origen', 'estado', 'notas', 'actualizado', 'adicional'];
 export const CARD_COLS = ['id', 'nombre', 'red', 'banco', 'last4', 'adicionales', 'diaCierre', 'diaVencimiento',
   'color', 'notas', 'activa', 'orden'];
 export const RES_COLS = ['tarjeta', 'mes', 'conciliado', 'pesificado', 'montoReal', 'cotizacion', 'notas', 'actualizado'];
@@ -10,6 +10,12 @@ export const REC_COLS = ['id', 'fecha', 'tarjeta', 'producto', 'motivo', 'moneda
   'notas', 'movimientoId'];
 export const COT_COLS = ['moneda', 'nombre', 'compra', 'venta', 'fecha'];
 export const CAT_COLS = ['nombre', 'icono', 'color'];
+export const ADIC_COLS = ['nombre', 'color'];
+
+// Adicionales de una tarjeta, desde la columna Adicionales de Tarjetas ("Flor 9569, Nico" → ["Flor", "Nico"]).
+export const cardAdicNames = (card) => String(card?.adicionales || '').split(/[,;\n]/)
+  .map((t) => t.trim().replace(/\s*\d{3,}$/, '').trim()).filter(Boolean);
+export const isAdicional = (m) => !!m.adicional && m.adicional !== 'Titular';
 
 export const TIPOS = ['Compra', 'Débito automático', 'Reintegro', 'Contracargo', 'Cargo banco', 'Saldo a favor'];
 export const FRECUENCIAS = ['Única', 'Mensual', 'Anual'];

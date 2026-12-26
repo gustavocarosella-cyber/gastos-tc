@@ -245,7 +245,7 @@ function movItem(m, ym = ui.ym, opts = {}) {
   const right = opts.total
     ? `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${m.cuotas > 1 ? `${m.cuotas} × ${money(m.monto / m.cuotas, m.moneda, true)}` : esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`
     : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
-  return `<button class="item ${M.isActive(m) ? '' : 'inactive'}" data-act="edit" data-id="${esc(m.id)}">
+  return `<button class="item ${M.isActive(m) ? '' : 'inactive'}${adicAttr(m)}" data-act="edit" data-id="${esc(m.id)}">
     <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
     <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${m.conciliado ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
       <span class="t2">${esc(m.detalle && m.detalle !== '?' ? m.detalle + ' · ' : '')}${esc(sub)}</span></span>
@@ -358,7 +358,7 @@ function viewCuotas() {
       const n = Math.max(0, M.cuotaN(m, ui.ym));
       const pct = Math.min(100, (n / m.cuotas) * 100);
       const cat = catOf(m.categoria);
-      return `<button class="item" data-act="edit" data-id="${esc(m.id)}">
+      return `<button class="item${adicAttr(m)}" data-act="edit" data-id="${esc(m.id)}">
         <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color)} 18%, transparent)">${esc(cat.icono || '•')}</span>
         <span class="main"><span class="t1">${esc(m.comercio)}</span>
           ${m.detalle && m.detalle !== '?' ? `<span class="t2">${esc(m.detalle)}</span>` : ''}
@@ -484,6 +484,7 @@ function viewMas() {
           ${state.demo ? '<button class="btn ghost" data-act="exitDemo">Salir del ejemplo</button>' : '<button class="btn ghost" data-act="demo">Ver ejemplo</button>'}
         </div>
       </div>
+      ${viewAdicionales()}
       <div class="panel">
         <div class="section" style="margin-top:0"><h2>Tema</h2></div>
         <div class="seg full">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, t]) => `<button type="button" data-act="setTheme" data-v="${k}" class="${themePref() === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -567,6 +568,21 @@ async function actualizarAhora() {
   location.reload();
 }
 
+// ---------- Más › Adicionales ----------
+function viewAdicionales() {
+  const cards = M.activeCards(state);
+  return `<div class="panel">
+    <div class="section" style="margin-top:0"><h2>Adicionales</h2></div>
+    <p class="small muted" style="margin-top:0">Marcá en qué tarjetas tiene extensión cada adicional. Al cargar un gasto en esas tarjetas vas a poder elegir Titular o el adicional, y sus gastos se ven con su color en la app y en Vista TC.</p>
+    ${state.adics.map((a) => `<div class="adic-row" style="--adic:${esc(a.color)}">
+      <div class="adic-head"><input type="color" class="adic-color" data-n="${esc(a.nombre)}" value="${esc(a.color || '#C2185B')}" aria-label="Color de ${esc(a.nombre)}"><b>${esc(a.nombre)}</b>
+        <button class="link danger" data-act="adicDel" data-n="${esc(a.nombre)}">Quitar</button></div>
+      <div class="chip-row wrap">${cards.map((c) => `<button type="button" class="chip ${M.cardAdicNames(c).includes(a.nombre) ? 'on' : ''}" data-act="adicCard" data-n="${esc(a.nombre)}" data-card="${esc(c.id)}">${redChip(c)}${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div>
+    </div>`).join('') || '<p class="small muted">Todavía no cargaste adicionales.</p>'}
+    <div class="newcat-row" style="margin-top:12px"><input class="input" id="adicNew" placeholder="Nombre (ej.: Flor)" maxlength="30"><button class="btn primary" data-act="adicAdd">+ Agregar</button></div>
+  </div>`;
+}
+
 // ---------- tema: auto (del sistema), claro u oscuro ----------
 const themePref = () => { const t = localStorage.getItem('gtc.theme'); return t === 'light' || t === 'dark' ? t : 'auto'; };
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
@@ -641,6 +657,15 @@ function toast(msg, action) {
 
 // Movimientos: sección Débitos automáticos colapsable (se recuerda en el dispositivo).
 const debCerrado = () => localStorage.getItem('gtc.debCerrado') === '1';
+// ---------- adicionales ----------
+const adicColor = (n) => state.adics.find((a) => a.nombre === n)?.color || '#C2185B';
+const adicAttr = (m) => M.isAdicional(m) ? ` adic" style="--adic:${esc(adicColor(m.adicional))}` : '';
+const quitarPrefijo = (t) => { let v = String(t || ''); for (const a of state.adics) { const re = new RegExp(`^\\s*${a.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*`, 'i'); v = v.replace(re, ''); } return v; };
+async function syncAdicSheet() {
+  if (state.demo || !S.isSignedIn()) return;
+  try { await S.syncAdicFormats(store.getConfig().sheetId, state.adics); } catch (err) { toast(`No se pudieron actualizar los colores en la planilla: ${err.message}`); }
+}
+
 // ---------- carga rápida / edición ----------
 const CAT_ICONS = ['🏷️', '🛍️', '🍽️', '⛽', '💊', '🐾', '👶', '🎮', '🔧', '💼', '🏥', '🎓', '🎉', '💡', '📦', '🧾'];
 const CAT_COLORS = ['#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#66BB6A', '#29B6F6', '#EC407A', '#8D6E63', '#78909C'];
@@ -662,8 +687,9 @@ function openMovForm(existing) {
   const f = existing ? { ...existing } : {
     fecha: M.todayISO(), tarjeta: cards.find((c) => c.nombre === lastCard)?.nombre || cards[0]?.nombre || '',
     comercio: '', detalle: '', categoria: '', tipo: 'Compra', frecuencia: 'Única', moneda: 'ARS', monto: '', cuotas: 1,
-    primerResumen: '', conciliado: false, estado: 'Activo', notas: '',
+    primerResumen: '', conciliado: false, estado: 'Activo', notas: '', adicional: '',
   };
+  if (f.adicional === 'Titular') f.adicional = '';
   let manualPrimer = !isNew;
   let manualCat = !isNew;
   const sug = store.comercioSugerencias();
@@ -681,7 +707,8 @@ function openMovForm(existing) {
     </div>
     <div class="field"><label>Comercio</label><input class="input upper" id="fComercio" autocomplete="off" autocapitalize="characters" value="${esc(f.comercio)}" placeholder="Ej.: MERCADOPAGO, CARREFOUR…"><div class="suggest" id="fSug"></div></div>
     <div class="field"><label>Detalle</label><div class="input-btn"><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"><button type="button" class="case-btn" id="fCase" tabindex="-1" title="Cambiar mayúsculas / minúsculas" aria-label="Cambiar mayúsculas y minúsculas">Aa</button></div></div>
-    <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${redChip(c)}${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div></div>
+    <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${redChip(c)}${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div>
+      <div class="seg adic-seg" id="fAdic" hidden></div></div>
     <div class="field"><label>Tipo</label><div class="seg full" id="fTipo">${TIPO_OPTS.map(([k, t]) => `<button type="button" data-v="${k}" class="${tipoKey(f) === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="field" id="fCuotasWrap"><label>Cuotas</label><div class="chip-row" id="fCuotas">${cuotaOpts.map((n) => `<button type="button" class="chip ${Number(f.cuotas) === n ? 'on' : ''}" data-v="${n}">${n === 1 ? '1 pago' : n}</button>`).join('')}
       <input class="input" id="fCuotasOtro" inputmode="numeric" placeholder="Otra" style="width:80px;padding:7px 10px" value="${cuotaOpts.includes(Number(f.cuotas)) ? '' : esc(f.cuotas)}"></div></div>
@@ -747,6 +774,24 @@ function openMovForm(existing) {
       refresh();
     });
     pick('#fTarjeta', 'tarjeta');
+    // Titular / adicionales de la tarjeta elegida. Al elegir un adicional, Detalle empieza con "NOMBRE: ".
+    const renderAdic = () => {
+      const card = state.cards.find((c) => c.nombre === f.tarjeta);
+      const names = M.cardAdicNames(card);
+      const seg = $('#fAdic', sh);
+      if (f.adicional && !names.includes(f.adicional)) setAdic('');
+      seg.hidden = !names.length;
+      seg.innerHTML = ['', ...names].map((n) => `<button type="button" data-v="${esc(n)}" class="${n === (f.adicional || '') ? 'on' : ''}" ${n ? `style="--adic:${esc(adicColor(n))}"` : ''}>${n ? esc(n) : 'Titular'}</button>`).join('');
+    };
+    const setAdic = (n) => {
+      f.adicional = n;
+      const d = $('#fDetalle', sh);
+      const base = quitarPrefijo(d.value);
+      d.value = n ? `${n.toUpperCase()}: ${base}` : base;
+    };
+    $('#fTarjeta', sh).addEventListener('click', (e) => { if (e.target.closest('button')) renderAdic(); });
+    $('#fAdic', sh).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setAdic(b.dataset.v); renderAdic(); });
+    renderAdic();
     pick('#fCuotas', 'cuotas', Number);
     // Chip "+ Nueva": agrega una categoría a la hoja Categorías y la deja elegida.
     $('#fCat', sh).addEventListener('click', (e) => {
@@ -839,7 +884,7 @@ function openMovForm(existing) {
         comercio: com.value.trim().toUpperCase(), detalle: $('#fDetalle', sh).value.trim(),
         fecha: $('#fFecha', sh).value, primerResumen: $('#fPrimer', sh).value || M.primerResumenPara(f.fecha || M.todayISO(), cardOf(f.tarjeta)),
         estado: $('#fEstado', sh).value, conciliado: $('#fConc', sh).checked, notas: $('#fNotas', sh).value.trim(),
-        categoria: f.categoria || '', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
+        categoria: f.categoria || '', adicional: f.adicional || 'Titular', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
       };
     };
     const save = (again) => {
@@ -974,6 +1019,28 @@ document.addEventListener('click', async (e) => {
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   } else if (act === 'setTheme') { setTheme(el.dataset.v); }
+  else if (act === 'adicAdd') {
+    const n = $('#adicNew').value.trim().replace(/\s+/g, ' ');
+    if (!n) { $('#adicNew').focus(); return; }
+    const nom = n.charAt(0).toLocaleUpperCase('es') + n.slice(1);
+    if (state.adics.some((a) => a.nombre.toLowerCase() === nom.toLowerCase())) { toast(`"${nom}" ya está`); return; }
+    const colores = ['#C2185B', '#6A1B9A', '#00838F', '#2E7D32', '#EF6C00'];
+    store.saveAdic({ nombre: nom, color: colores[state.adics.length % colores.length] });
+    toast(`Adicional "${nom}" agregado. Ahora marcá sus tarjetas.`);
+    setTimeout(syncAdicSheet, 2500);
+  } else if (act === 'adicDel') {
+    const n = el.dataset.n;
+    if (!confirm(`¿Quitar a ${n} como adicional? Sus gastos ya cargados no se borran.`)) return;
+    for (const c of state.cards) if (M.cardAdicNames(c).includes(n)) store.saveCard({ ...c, adicionales: String(c.adicionales).split(/[,;\n]/).map((t) => t.trim()).filter((t) => t && t.replace(/\s*\d{3,}$/, '').trim() !== n).join(', ') });
+    store.deleteAdic(n);
+    setTimeout(syncAdicSheet, 2500);
+  } else if (act === 'adicCard') {
+    const c = state.cards.find((x) => x.id === el.dataset.card); const n = el.dataset.n; if (!c) return;
+    const tokens = String(c.adicionales || '').split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
+    const tiene = tokens.some((t) => t.replace(/\s*\d{3,}$/, '').trim() === n);
+    const nuevos = tiene ? tokens.filter((t) => t.replace(/\s*\d{3,}$/, '').trim() !== n) : [...tokens, n];
+    store.saveCard({ ...c, adicionales: nuevos.join(', ') });
+  }
   else if (act === 'toggleDeb') { localStorage.setItem('gtc.debCerrado', debCerrado() ? '0' : '1'); render(); }
   else if (act === 'updCheck') { buscarActualizacion(true); }
   else if (act === 'updNow') { actualizarAhora(); }
@@ -1019,6 +1086,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.filter) { ui.movFilter[el.dataset.filter] = el.value; render(); }
+  if (el.classList.contains('adic-color')) { store.saveAdic({ nombre: el.dataset.n, color: el.value }); toast('Color guardado'); setTimeout(syncAdicSheet, 2500); }
   if (el.dataset.act === 'concRes') { store.saveResumen(el.dataset.card, ui.ym, { conciliado: el.checked }); toast(el.checked ? 'Resumen marcado como conciliado' : 'Conciliación quitada'); }
 });
 

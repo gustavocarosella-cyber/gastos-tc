@@ -9,7 +9,7 @@ const CFG_KEY = 'gtc.config.v1';
 
 const listeners = new Set();
 export const state = {
-  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [],
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [],
   lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
 };
 let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
@@ -42,6 +42,7 @@ function ingest(raw) {
   state.reclamos = raw.reclamos.map((r) => M.normRec(M.rowToObj(M.REC_COLS, r))).filter((r) => r.id);
   state.cots = raw.cots.map((r) => M.rowToObj(M.COT_COLS, r)).filter((c) => c.nombre);
   state.cats = raw.cats.map((r) => M.rowToObj(M.CAT_COLS, r)).filter((c) => c.nombre);
+  state.adics = (raw.adics || []).map((r) => M.rowToObj(M.ADIC_COLS, r)).filter((a) => a.nombre);
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
 }
@@ -173,6 +174,10 @@ export function saveReclamo(r) {
   enqueue({ sheet: 'reclamos', type: 'upsert', key: rec.id, row: M.recToRow(rec) });
 }
 
+export function saveAdic(a) {
+  enqueue({ sheet: 'adics', type: 'upsert', key: a.nombre, row: [a.nombre, a.color || '#C2185B'] });
+}
+export const deleteAdic = (nombre) => enqueue({ sheet: 'adics', type: 'delete', key: nombre });
 export function saveCat(c) {
   enqueue({ sheet: 'cats', type: 'upsert', key: c.nombre, row: [c.nombre, c.icono || '•', c.color || '#9e9e9e'] });
 }

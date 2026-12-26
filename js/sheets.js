@@ -1,5 +1,5 @@
 // Acceso a Google: login con Google Identity Services y lectura/escritura con la API de Sheets.
-import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS } from './model.js';
+import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS } from './model.js';
 
 // Sheets para leer y escribir la planilla; Drive solo lectura para ver los resúmenes en PDF.
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
@@ -7,12 +7,13 @@ const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 const TOKEN_KEY = 'gtc.token';
 
 export const SHEETS = {
-  movs: { title: 'Movimientos', cols: MOV_COLS, last: 'Q', key: (r) => String(r[0]) },
+  movs: { title: 'Movimientos', cols: MOV_COLS, last: 'R', key: (r) => String(r[0]) },
   cards: { title: 'Tarjetas', cols: CARD_COLS, last: 'L', key: (r) => String(r[0]) },
   resumenes: { title: 'Resúmenes', cols: RES_COLS, last: 'H', key: (r) => `${r[0]}|${normKeyYM(r[1])}` },
   reclamos: { title: 'Reclamos', cols: REC_COLS, last: 'K', key: (r) => String(r[0]) },
   cots: { title: 'Cotizaciones', cols: COT_COLS, last: 'E', key: (r) => String(r[1]) },
   cats: { title: 'Categorías', cols: CAT_COLS, last: 'C', key: (r) => String(r[0]) },
+  adics: { title: 'Adicionales', cols: ADIC_COLS, last: 'B', key: (r) => String(r[0]), optional: true },
 };
 function normKeyYM(v) {
   if (typeof v === 'number') {
@@ -146,7 +147,14 @@ export const hasData = (r) => r.some((v) => v !== '' && v != null && v !== false
 
 // Lee todas las hojas que usa la app.
 export async function pullAll(ssId) {
-  const keys = Object.keys(SHEETS);
+  const out = await pullKeys(ssId, Object.keys(SHEETS).filter((k) => !SHEETS[k].optional));
+  // Hojas opcionales (pueden no existir en planillas viejas): si falla, quedan vacías.
+  for (const k of Object.keys(SHEETS).filter((x) => SHEETS[x].optional)) {
+    try { Object.assign(out, await pullKeys(ssId, [k])); } catch { out[k] = []; }
+  }
+  return out;
+}
+async function pullKeys(ssId, keys) {
   const ranges = keys.map((k) => `ranges=${encodeURIComponent(`${q(SHEETS[k].title)}!A2:${SHEETS[k].last}`)}`).join('&');
   const j = await api(`${API}/${ssId}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
   const out = {};
@@ -218,4 +226,29 @@ export async function fetchDolares() {
   const res = await fetch('https://dolarapi.com/v1/dolares');
   if (!res.ok) throw new Error('No se pudo consultar la cotización');
   return res.json();
+}
+
+// Colores de los adicionales en "Vista TC": reglas de formato condicional según la columna oculta L (ADIC).
+// Se borran las reglas de adicionales anteriores y se crean las actuales, al principio de la lista.
+export async function syncAdicFormats(ssId, adics) {
+  const j = await api(`${API}/${ssId}?fields=${encodeURIComponent('sheets(properties(sheetId,title),conditionalFormats)')}`);
+  const sh = (j.sheets || []).find((x) => x.properties.title === 'Vista TC');
+  if (!sh) return;
+  const sid = sh.properties.sheetId;
+  const reqs = [];
+  (sh.conditionalFormats || []).forEach((r, i) => {
+    const f = r.booleanRule?.condition?.values?.[0]?.userEnteredValue || '';
+    if (f.includes('$L5=')) reqs.push({ i });
+  });
+  const out = reqs.sort((a, b) => b.i - a.i).map(({ i }) => ({ deleteConditionalFormatRule: { sheetId: sid, index: i } }));
+  const rgb = (hex) => { const h = String(hex || '#C2185B').replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16) || 0; return { red: ((n >> 16) & 255) / 255, green: ((n >> 8) & 255) / 255, blue: (n & 255) / 255 }; };
+  const range = [{ sheetId: sid, startRowIndex: 4, endRowIndex: 1000, startColumnIndex: 0, endColumnIndex: 11 }];
+  adics.forEach((a) => {
+    const name = String(a.nombre).replace(/"/g, '""');
+    const base = `$L5="${name}";OR(COLUMN()>1;LEFT($A5;3)<>"DA ")`;
+    const fg = { foregroundColorStyle: { rgbColor: rgb(a.color) } };
+    out.push({ addConditionalFormatRule: { index: 0, rule: { ranges: range, booleanRule: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: `=AND(${base})` }] }, format: { textFormat: fg } } } } });
+    out.push({ addConditionalFormatRule: { index: 0, rule: { ranges: range, booleanRule: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: `=AND(${base};ISODD(ROW()))` }] }, format: { textFormat: fg, backgroundColorStyle: { rgbColor: { red: 0.9686, green: 0.9804, blue: 0.9843 } } } } } } });
+  });
+  if (out.length) await api(`${API}/${ssId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: out }) });
 }
