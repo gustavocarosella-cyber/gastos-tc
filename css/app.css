@@ -388,3 +388,5 @@ details.more summary::-webkit-details-marker { display: none; }
 .suggest .sug-del span { opacity: .7; margin-left: 2px; }
 .suggest .sug-add { border-style: dashed; }
 .suggest .sug-off { opacity: .6; text-decoration: line-through; }
+.suggest .sug-row { flex-basis: 100%; gap: 6px; padding: 0 0 2px; cursor: grab; user-select: none; }
+.suggest .sug-row .chip { flex: 0 0 auto; white-space: nowrap; }

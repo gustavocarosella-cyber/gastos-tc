@@ -869,9 +869,11 @@ function openMovForm(existing) {
           + `<button type="button" class="link sug-edit" data-done="1">Listo</button>`;
         return;
       }
-      const list = (v ? sug.filter((s) => s.comercio.toUpperCase().includes(v) && s.comercio.toUpperCase() !== v) : sug).slice(0, 6);
-      box.innerHTML = list.map((s) => `<button type="button" class="chip" data-v="${esc(s.comercio)}">${esc(s.comercio)}</button>`).join('')
+      // Todos los atajos en una fila que se desliza en horizontal (dedo, rueda del mouse o arrastre).
+      const list = (v ? sug.filter((s) => s.comercio.toUpperCase().includes(v) && s.comercio.toUpperCase() !== v) : sug).slice(0, 80);
+      box.innerHTML = `<div class="chip-row sug-row">${list.map((s) => `<button type="button" class="chip" data-v="${esc(s.comercio)}">${esc(s.comercio)}</button>`).join('')}</div>`
         + `<button type="button" class="link sug-edit" data-edit="1">✎ Editar atajos</button>`;
+      box.querySelector('.sug-row').scrollLeft = 0;
     };
     const applySug = (name) => {
       const s = sug.find((x) => x.comercio.toUpperCase() === name.toUpperCase());
@@ -1204,6 +1206,20 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 setTimeout(() => buscarActualizacion(false), 4000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - ui.upd.at > 30 * 60000) buscarActualizacion(false); });
 
+// Con mouse, arrastrar una fila de chips también la desplaza (sin elegir el chip al soltar).
+let drag = null;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+  const row = e.target.closest?.('.sug-row');
+  if (row && row.scrollWidth > row.clientWidth) drag = { row, x: e.clientX, left: row.scrollLeft, moved: false };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > 5) drag.moved = true;
+  if (drag.moved) drag.row.scrollLeft = drag.left - dx;
+});
+document.addEventListener('pointerup', () => { if (drag?.moved) { const r = drag.row; r.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true }); setTimeout(() => { drag = null; }, 0); } else drag = null; });
 // Con mouse, la rueda desplaza en horizontal las filas de chips y la tira de tarjetas.
 document.addEventListener('wheel', (e) => {
   if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
