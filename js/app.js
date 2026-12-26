@@ -508,7 +508,7 @@ function viewAcerca(cfg) {
     : u.error ? 'No se pudo consultar. Revisá la conexión.'
     : u.remote ? 'Tenés la última versión ✓' : '';
   const hayNueva = u.remote && verMayor(u.remote.VERSION, V.VERSION);
-  return `<div class="panel">
+  return `<div class="panel" id="acerca">
     <div class="section" style="margin-top:0"><h2>Acerca de</h2></div>
     <div class="about-head"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>Gastos TC</b><span class="small muted">Versión ${esc(V.VERSION)} · ${esc(fechaVer(V.FECHA))}</span></div></div>
     <div class="about-upd">
@@ -560,6 +560,9 @@ function mostrarAvisoUpd(v) {
 async function actualizarAhora() {
   if ($('#layer')?.innerHTML && !confirm('Tenés un formulario abierto. ¿Actualizar igual? Lo que no guardaste se pierde.')) return;
   try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  // Volver a la misma pantalla, sin parámetros de atajos (?nuevo=1).
+  sessionStorage.setItem('gtc.afterUpd', location.hash === '#/mas' ? 'acerca' : '1');
+  if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
   location.reload();
 }
 
@@ -1007,8 +1010,18 @@ async function boot() {
     history.replaceState(null, '', location.pathname + location.hash);
   }
   store.subscribe(() => { render(); notifyUsd(); });
+  // Después de "Actualizar ahora": confirmar la versión y volver a Acerca de.
+  const au = sessionStorage.getItem('gtc.afterUpd');
+  if (au) {
+    sessionStorage.removeItem('gtc.afterUpd');
+    setTimeout(() => { if (au === 'acerca') $('#acerca')?.scrollIntoView({ block: 'start' }); toast(`Actualizada a la versión ${V.VERSION}`); }, 700);
+  }
   const cfg = store.getConfig();
-  if (new URLSearchParams(location.search).has('nuevo') && store.isConfigured()) setTimeout(() => openMovForm(), 300);
+  if (new URLSearchParams(location.search).has('nuevo')) {
+    // Se saca ?nuevo=1 de la dirección para que recargar (o actualizar) no vuelva a abrir el formulario.
+    const u = new URL(location.href); u.searchParams.delete('nuevo'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    if (store.isConfigured()) setTimeout(() => openMovForm(), 300);
+  }
   if (cfg.demo) { store.startDemo(); return; }
   store.loadCache();
   render();
