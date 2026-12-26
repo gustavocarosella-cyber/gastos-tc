@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.23';
+export const VERSION = '1.24';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Celular: pegar un texto en Detalle ya no guarda ni cierra el gasto (Enter solo cierra el teclado).',
   'Movimientos: la sección Débitos automáticos se puede colapsar o expandir tocando su título.',
   'Nuevo gasto: chip "+ Nueva" para crear una categoría ahí mismo (se guarda en la planilla).',
   'Actualizar ya no abre Nuevo gasto: vuelve a Acerca de y confirma la versión.',

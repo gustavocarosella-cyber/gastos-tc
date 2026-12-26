@@ -857,8 +857,18 @@ function openMovForm(existing) {
       closeSheet();
       toast('Movimiento eliminado', { label: 'Deshacer', fn: () => store.saveMov(backup) });
     });
+    // Enter: en la PC guarda (salvo justo después de pegar). En el celular nunca guarda:
+    // el teclado de Android puede mandar Enter al pegar un texto, y eso guardaba y cerraba el formulario.
+    let lastPaste = 0;
+    sh.addEventListener('paste', () => { lastPaste = Date.now(); }, true);
+    sh.addEventListener('beforeinput', (e) => { if (e.inputType === 'insertFromPaste') lastPaste = Date.now(); }, true);
+    const tactil = matchMedia('(pointer: coarse)').matches;
     sh.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing) { e.preventDefault(); save(false); }
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing && e.target.id !== 'fNewCatName') {
+        e.preventDefault();
+        if (tactil || Date.now() - lastPaste < 1000) { e.target.blur(); return; }
+        save(false);
+      }
       if (e.key === 'Escape') closeSheet();
     });
   });
