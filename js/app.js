@@ -113,7 +113,7 @@ function render() {
 
 function statusBanners() {
   const out = [];
-  if (state.needsLogin && !state.demo) out.push(`<div class="alert info"><span class="ico">🔐</span><div><b>Conectá tu cuenta de Google</b><span class="small muted">Para ver y guardar los datos de la planilla.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
+  if (state.needsLogin && !state.demo) out.push(`<div class="alert info"><span class="ico">🔐</span><div><b>${store.pendingCount() ? `${store.pendingCount()} cambio(s) sin subir a la planilla` : 'Conectá tu cuenta de Google'}</b><span class="small muted">${store.pendingCount() ? 'Venció la sesión de Google. Tocá Conectar y se suben solos.' : 'Para ver y guardar los datos de la planilla.'}</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
   if (state.error) out.push(`<div class="alert crit"><span class="ico">⚠️</span><div><b>No se pudo sincronizar</b><span class="small muted">${esc(state.error)}</span></div>${state.errorKind === 'access' ? '<button class="btn primary act" data-act="switchAccount">Cambiar cuenta</button>' : '<button class="btn ghost act" data-act="sync">Reintentar</button>'}</div>`);
   if (state.demo) out.push(`<div class="alert info"><span class="ico">🧪</span><div><b>Estás viendo datos de ejemplo</b><span class="small muted">Nada de esto se guarda. Para usar tu planilla, entrá en Más › Cuenta y planilla.</span></div></div>`);
   return out.join('');
@@ -845,7 +845,8 @@ function openMovForm(existing) {
         toast('Guardado');
       } else {
         closeSheet();
-        toast(isNew ? 'Gasto guardado' : 'Cambios guardados');
+        if (!state.demo && (state.needsLogin || !navigator.onLine)) toast('Guardado en el celular · falta subirlo a la planilla', state.needsLogin ? { label: 'Conectar', fn: () => connect() } : null);
+        else toast(isNew ? 'Gasto guardado' : 'Cambios guardados');
       }
     };
     $('#fSave', sh).addEventListener('click', () => save(false));
@@ -1083,6 +1084,17 @@ async function boot() {
   }
 }
 boot();
+
+// La sesión de Google dura 1 hora. Antes de que venza (o si ya venció), se renueva sola
+// aprovechando un toque del usuario: sin un toque, el navegador del celular bloquea la ventana de Google.
+let lastRenew = 0;
+document.addEventListener('click', () => {
+  const cfg = store.getConfig();
+  if (cfg.demo || !cfg.clientId || !cfg.sheetId || !S.authReady() || !navigator.onLine) return;
+  if (S.tokenLeft() > 10 * 60000 || Date.now() - lastRenew < 60000) return;
+  lastRenew = Date.now();
+  S.signIn(false).then(() => { state.needsLogin = false; store.sync(); }).catch(() => {});
+}, true);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,7 +1,9 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.24';
+export const VERSION = '1.25';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'La sesión de Google se renueva sola al usar la app, para que los gastos se suban a la planilla sin tocar nada.',
+  'Si igual queda algo sin subir, al guardar y arriba de todo lo avisa con un botón Conectar.',
   'Celular: pegar un texto en Detalle ya no guarda ni cierra el gasto (Enter solo cierra el teclado).',
   'Movimientos: la sección Débitos automáticos se puede colapsar o expandir tocando su título.',
   'Nuevo gasto: chip "+ Nueva" para crear una categoría ahí mismo (se guarda en la planilla).',

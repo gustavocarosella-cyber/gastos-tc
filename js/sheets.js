@@ -36,6 +36,8 @@ function loadStoredToken() {
 }
 loadStoredToken();
 
+export const tokenLeft = () => (token ? token.exp - Date.now() : 0);
+export const authReady = () => !!tokenClient;
 export const isSignedIn = () => !!token && token.exp > Date.now() + 30000;
 
 function gisReady() {
