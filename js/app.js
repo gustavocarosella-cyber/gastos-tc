@@ -631,6 +631,8 @@ function toast(msg, action) {
 }
 
 // ---------- carga rápida / edición ----------
+// Red de la tarjeta (VISA, MASTER…) en el chip, salvo que ya esté en el nombre del banco (Naranja X).
+const redChip = (c) => c.red && !String(c.banco).toUpperCase().includes(String(c.red).toUpperCase()) ? `<b class="chip-red">${esc(String(c.red).toUpperCase())}</b>` : '';
 const TIPO_OPTS = [
   ['compra', 'Compra', { tipo: 'Compra', frecuencia: 'Única' }],
   ['mensual', 'Débito mensual', { tipo: 'Débito automático', frecuencia: 'Mensual' }],
@@ -665,7 +667,7 @@ function openMovForm(existing) {
     </div>
     <div class="field"><label>Comercio</label><input class="input" id="fComercio" autocomplete="off" value="${esc(f.comercio)}" placeholder="Ej.: MERCADOPAGO, CARREFOUR…"><div class="suggest" id="fSug"></div></div>
     <div class="field"><label>Detalle</label><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"></div>
-    <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div></div>
+    <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${redChip(c)}${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div></div>
     <div class="field"><label>Tipo</label><div class="seg full" id="fTipo">${TIPO_OPTS.map(([k, t]) => `<button type="button" data-v="${k}" class="${tipoKey(f) === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="field" id="fCuotasWrap"><label>Cuotas</label><div class="chip-row" id="fCuotas">${cuotaOpts.map((n) => `<button type="button" class="chip ${Number(f.cuotas) === n ? 'on' : ''}" data-v="${n}">${n === 1 ? '1 pago' : n}</button>`).join('')}
       <input class="input" id="fCuotasOtro" inputmode="numeric" placeholder="Otra" style="width:80px;padding:7px 10px" value="${cuotaOpts.includes(Number(f.cuotas)) ? '' : esc(f.cuotas)}"></div></div>
