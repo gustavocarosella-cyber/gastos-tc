@@ -134,8 +134,8 @@ main { padding: 16px 16px calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)
 .section h2 { font-size: 15px; margin: 0; letter-spacing: .01em; color: var(--text-secondary); text-transform: uppercase; font-weight: 700; }
 .section .link { margin-left: auto; font-size: 13.5px; background: none; border: 0; color: var(--accent); font-weight: 600; }
 .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
-.grid-2 { display: grid; gap: 16px; grid-template-columns: 1fr; }
-@media (min-width: 900px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+.grid-2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .chip-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; }
 .chip-row::-webkit-scrollbar { display: none; }
 .chip-row.wrap { flex-wrap: wrap; overflow: visible; }
