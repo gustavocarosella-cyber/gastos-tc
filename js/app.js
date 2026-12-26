@@ -720,8 +720,10 @@ function openMovForm(existing) {
     });
     const pick = (sel, key, cast = (x) => x) => $(sel, sh).addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      f[key] = cast(b.dataset.v);
-      $$(`${sel} button`, sh).forEach((x) => x.classList.toggle('on', x === b));
+      // Categoría: tocar la elegida la deselecciona (queda sin categoría).
+      const off = key === 'categoria' && b.classList.contains('on');
+      f[key] = off ? '' : cast(b.dataset.v);
+      $$(`${sel} button`, sh).forEach((x) => x.classList.toggle('on', !off && x === b));
       if (key === 'cuotas') $('#fCuotasOtro', sh).value = '';
       if (key === 'categoria') manualCat = true;
       refresh();
@@ -781,7 +783,7 @@ function openMovForm(existing) {
         comercio: com.value.trim().toUpperCase(), detalle: $('#fDetalle', sh).value.trim(),
         fecha: $('#fFecha', sh).value, primerResumen: $('#fPrimer', sh).value || M.primerResumenPara(f.fecha || M.todayISO(), cardOf(f.tarjeta)),
         estado: $('#fEstado', sh).value, conciliado: $('#fConc', sh).checked, notas: $('#fNotas', sh).value.trim(),
-        categoria: f.categoria || 'Otros', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
+        categoria: f.categoria || '', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
       };
     };
     const save = (again) => {

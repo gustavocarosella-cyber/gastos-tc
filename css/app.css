@@ -280,7 +280,7 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
   width: 100%; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; outline: none;
 }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .amount-box { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 18px; padding: 8px 10px 8px 16px; }
 .amount-box:focus-within { border-color: var(--accent); }
 .amount-box .cur { font-size: 26px; font-weight: 700; color: var(--text-secondary); }
@@ -347,3 +347,4 @@ details.more summary::-webkit-details-marker { display: none; }
 .updbar button { background: #fff; color: var(--accent); border: 0; border-radius: 10px; padding: 6px 12px; font-weight: 700; }
 .updbar button.x { background: none; color: #fff; font-size: 20px; padding: 2px 8px; }
 .chip-red { font-size: 10.5px; font-weight: 800; font-style: italic; letter-spacing: .03em; opacity: .75; margin-right: 1px; }
+.row2 .input { min-width: 0; width: 100%; }

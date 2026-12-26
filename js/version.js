@@ -1,7 +1,9 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.18';
+export const VERSION = '1.19';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Categoría: tocar la elegida la deselecciona; el gasto puede quedar sin categoría.',
+  'Formulario: Fecha y Resumen de la 1ª cuota ya no se salen de la pantalla en el celular.',
   'Al cargar un gasto, cada tarjeta muestra si es VISA, MASTER, etc.',
   'Muestra con qué cuenta de Google estás conectado (en Más).',
   'Si no encuentra la planilla, lo explica en español y ofrece "Cambiar cuenta".',
