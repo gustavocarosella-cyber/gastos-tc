@@ -9,7 +9,7 @@ const CFG_KEY = 'gtc.config.v1';
 
 const listeners = new Set();
 export const state = {
-  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [],
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [],
   lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
 };
 let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
@@ -43,6 +43,7 @@ function ingest(raw) {
   state.cots = raw.cots.map((r) => M.rowToObj(M.COT_COLS, r)).filter((c) => c.nombre);
   state.cats = raw.cats.map((r) => M.rowToObj(M.CAT_COLS, r)).filter((c) => c.nombre);
   state.adics = (raw.adics || []).map((r) => M.rowToObj(M.ADIC_COLS, r)).filter((a) => a.nombre);
+  state.subs = (raw.subs || []).map((r) => M.rowToObj(M.SUB_COLS, r)).filter((s) => s.id);
   state.atajos = (raw.atajos || []).map((r) => M.rowToObj(M.ATAJO_COLS, r)).filter((a) => a.comercio);
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
@@ -179,6 +180,14 @@ export function saveAdic(a) {
   enqueue({ sheet: 'adics', type: 'upsert', key: a.nombre, row: [a.nombre, a.color || '#C2185B'] });
 }
 export const deleteAdic = (nombre) => enqueue({ sheet: 'adics', type: 'delete', key: nombre });
+// Suscripciones (datos extra; los importes de las pagadas con tarjeta salen del débito en Movimientos).
+export function saveSub(s) {
+  const sub = { ...s, actualizado: new Date().toISOString() };
+  if (!sub.id) sub.id = M.newId('s');
+  enqueue({ sheet: 'subs', type: 'upsert', key: sub.id, row: M.SUB_COLS.map((k) => sub[k] ?? '') });
+  return sub;
+}
+export const deleteSub = (id) => enqueue({ sheet: 'subs', type: 'delete', key: id });
 // Atajos (chips de comercio). tipo: 'Fijo' | 'Oculto'. Nunca tocan los gastos.
 export function saveAtajo(comercio, tipo) {
   const c = String(comercio || '').trim().toUpperCase(); if (!c) return;

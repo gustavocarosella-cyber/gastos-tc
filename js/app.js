@@ -54,13 +54,14 @@ const I = {
   sync: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18.5 2v4h-4M5.5 22v-4h4"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+  subs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/><path d="M12 8v4l2.5 2"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>',
 };
 
 // ---------- estructura ----------
 const ROUTES = [
   ['#/', 'Inicio', I.home], ['#/tarjetas', 'Tarjetas', I.card], ['#/movimientos', 'Movimientos', I.list],
-  ['#/cuotas', 'Cuotas', I.cuotas], ['#/resumenes', 'Resúmenes', I.doc], ['#/mas', 'Más', I.more],
+  ['#/cuotas', 'Cuotas', I.cuotas], ['#/resumenes', 'Resúmenes', I.doc], ['#/suscripciones', 'Suscripciones', I.subs], ['#/mas', 'Más', I.more],
 ];
 
 function renderChrome() {
@@ -69,6 +70,7 @@ function renderChrome() {
     const active = h === '#/' ? route === '#/' : route.startsWith(h) || (h === '#/tarjetas' && route.startsWith('#/tarjeta/'));
     return `<a href="${h}" class="${active ? 'active' : ''}">${ic}<span>${t}</span></a>`;
   }).join('');
+  navScroll();
   const pend = store.pendingCount();
   const dot = state.syncing ? 'busy' : state.error ? 'error' : (pend || state.needsLogin) ? 'pending' : '';
   const syncTitle = state.demo ? 'Datos de ejemplo' : state.syncing ? 'Sincronizando…' : state.error ? state.error
@@ -103,6 +105,7 @@ function render() {
   else if (r.startsWith('#/movimientos')) html = viewMovimientos();
   else if (r.startsWith('#/cuotas')) html = viewCuotas();
   else if (r.startsWith('#/resumenes')) html = viewResumenes();
+  else if (r.startsWith('#/suscripciones')) html = viewSuscripciones();
   else if (r.startsWith('#/mas')) html = viewMas();
   else html = viewInicio();
   const y = window.scrollY;
@@ -193,6 +196,7 @@ function viewInicio() {
   return `
     ${alerts.map((a) => `<div class="alert warn"><span class="ico">💵</span><div><b>Tenés ${money(a.usd, 'USD')} en la ${esc(a.card.nombre)}</b>
       <span class="small muted">Vence ${a.estimado ? 'aprox. ' : ''}el ${a.vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${a.dias >= 0 ? ` (en ${a.dias} día${a.dias === 1 ? '' : 's'})` : ' (vencido)'}. Pagalo en dólares para que no se pesifique.</span></div></div>`).join('')}
+    ${subAvisos().map(subAvisoHtml).join('')}
     ${heroBlock(g)}
     <div class="section"><h2>Tarjetas</h2><button class="link" onclick="location.hash='#/tarjetas'">Ver todas</button></div>
     <div class="cards-strip">${conMov.length ? conMov.map((r) => ccard(r.card, r)).join('') : '<div class="empty">No hay consumos para este resumen.</div>'}</div>
@@ -512,6 +516,7 @@ function viewMas() {
           ${state.demo ? '<button class="btn ghost" data-act="exitDemo">Salir del ejemplo</button>' : '<button class="btn ghost" data-act="demo">Ver ejemplo</button>'}
         </div>
       </div>
+      ${viewGestor()}
       ${viewAdicionales()}
       <div class="panel">
         <div class="section" style="margin-top:0"><h2>Tema</h2></div>
@@ -1057,6 +1062,280 @@ function openRecForm(rec) {
   });
 }
 
+// ---------- Suscripciones ----------
+const SUB_ESTADOS = ['Activa', 'En prueba', 'A cancelar', 'Cancelada'];
+const SUB_VIAS = ['Directa', 'Google Play', 'Mercado Libre', 'App Store', 'Microsoft Store', 'Amazon'];
+const SUB_PAGOS = ['Mercado Pago (dinero en cuenta)', 'Débito en cuenta', 'Transferencia', 'Efectivo'];
+const SUB_ACCESOS = ['Con Google', 'Usuario y contraseña', 'Con Microsoft', 'Con Apple', 'Código por mail'];
+const VIA_CANCELAR = { 'Google Play': 'https://play.google.com/store/account/subscriptions', 'App Store': 'https://apps.apple.com/account/subscriptions', 'Microsoft Store': 'https://account.microsoft.com/services', 'Amazon': 'https://www.amazon.com/yourmembershipsandsubscriptions' };
+// Entran solas: los débitos automáticos de la categoría "Suscripciones digitales" (menos las líneas de impuestos).
+const subCandidato = (m) => (m.frecuencia === 'Mensual' || m.frecuencia === 'Anual') && m.estado !== 'Baja'
+  && m.categoria === 'Suscripciones digitales' && !/^\s*(IMPUESTO|IVA)\b/i.test(m.detalle || '');
+const subActiva = (v) => v.s.estado !== 'Cancelada';
+
+function subView(s, m) {
+  const frecuencia = m ? m.frecuencia : (s.frecuencia || 'Mensual');
+  const moneda = m ? m.moneda : (s.moneda || 'ARS');
+  const monto = m ? Number(m.monto) || 0 : Number(s.monto) || 0;
+  const prox = s.estado === 'Cancelada' ? null
+    : M.proximoDebito(m ? { ...m, estado: 'Activo' } : { frecuencia, fecha: s.fecha, detalle: s.notas, estado: 'Activo' });
+  return { s, m, key: s.id || `mov:${m.id}`, nombre: s.nombre || m?.comercio || '(sin nombre)', frecuencia, moneda, monto,
+    pago: m ? m.tarjeta : (s.formaPago || ''), prox, mensual: frecuencia === 'Anual' ? monto / 12 : monto };
+}
+function subsAll() {
+  const movById = new Map(state.movs.map((m) => [m.id, m]));
+  const ligadas = new Set(state.subs.map((x) => x.movimientoId).filter(Boolean));
+  const out = state.subs.filter((x) => x.estado !== 'Excluida').map((x) => subView(x, movById.get(x.movimientoId)));
+  for (const m of state.movs) if (subCandidato(m) && !ligadas.has(m.id)) out.push(subView({ id: '', movimientoId: m.id, estado: 'Activa' }, m));
+  const orden = (v) => v.prox?.fecha || (v.prox?.ym ? `${v.prox.ym}-28` : '9999');
+  return out.sort((a, b) => orden(a).localeCompare(orden(b)) || a.nombre.localeCompare(b.nombre));
+}
+function subAvisos() {
+  return subsAll().filter((v) => subActiva(v) && v.prox?.fecha && ((v.frecuencia === 'Anual' && v.prox.dias <= 7) || (v.s.estado === 'En prueba' && v.prox.dias <= 3)));
+}
+const subAvisoHtml = (v) => `<div class="alert warn"><span class="ico">🔔</span><div><b>${v.s.estado === 'En prueba' ? 'Termina la prueba de' : 'Se renueva'} ${esc(v.nombre)} ${v.prox.dias === 0 ? 'hoy' : v.prox.dias === 1 ? 'mañana' : `en ${v.prox.dias} días`}</b>
+  <span class="small muted">${fechaVer(v.prox.fecha)} · ${money(v.monto, v.moneda, true)}${v.frecuencia === 'Anual' ? ' por año' : ''}. Si no la querés, cancelala antes.</span></div><button class="btn ghost act" data-act="editSub" data-key="${esc(v.key)}">Ver</button></div>`;
+
+const subHue = (t) => { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const webDomain = (w) => { const t = String(w || '').trim(); if (!t) return ''; try { return new URL(/^https?:/i.test(t) ? t : `https://${t}`).hostname; } catch { return ''; } };
+function subIcon(v, big) {
+  const cls = `subic${big ? ' big' : ''}`;
+  if (String(v.s.icono || '').startsWith('data:')) return `<span class="${cls}"><img src="${esc(v.s.icono)}" alt=""></span>`;
+  const d = webDomain(v.s.web);
+  const ini = esc((v.nombre.replace(/^(GOOGLE PLAY|MERCADOPAGO)\s*[-–]?\s*/i, '').match(/[A-Za-zÁÉÍÓÚÑ0-9]/g) || ['?']).slice(0, 2).join('').toUpperCase());
+  const letras = `<span class="ini" style="background:hsl(${subHue(v.nombre)} 55% 45%)">${ini}</span>`;
+  if (d) return `<span class="${cls}">${letras}<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128" alt="" onerror="this.remove()"></span>`;
+  return `<span class="${cls}">${letras}</span>`;
+}
+function subItem(v) {
+  const est = v.s.estado && v.s.estado !== 'Activa' ? ` <span class="badge ${v.s.estado === 'Cancelada' ? '' : v.s.estado === 'A cancelar' ? 'crit' : 'warn'}">${esc(v.s.estado)}</span>` : '';
+  const prox = v.s.estado === 'Cancelada'
+    ? `Cancelada${v.s.fechaCancelacion ? ` el ${fechaVer(v.s.fechaCancelacion)}` : ''}${v.s.vigenteHasta ? ` · vigente hasta ${fechaVer(v.s.vigenteHasta)}` : ''}`
+    : v.prox?.fecha ? `próximo ${fechaVer(v.prox.fecha)}${v.prox.dias <= 7 ? ` (${v.prox.dias === 0 ? 'hoy' : v.prox.dias === 1 ? 'mañana' : `en ${v.prox.dias} días`})` : ''}`
+    : v.prox?.ym ? `próximo en resumen de ${M.ymLabel(v.prox.ym)}` : 'sin fecha de cobro';
+  const partes = [v.frecuencia === 'Anual' ? 'Anual' : 'Mensual', prox, v.m ? shortCard(v.pago) : v.pago, v.s.via && v.s.via !== 'Directa' ? `vía ${v.s.via}` : ''].filter(Boolean);
+  const antes = Number(v.s.precioAnterior) ? `<span class="tiny muted">antes ${money(Number(v.s.precioAnterior), v.moneda, true)}</span>` : `<span class="tiny muted">${v.frecuencia === 'Anual' ? 'por año' : 'por mes'}</span>`;
+  return `<button class="item${v.m ? adicAttr(v.m) : ''}" data-act="editSub" data-key="${esc(v.key)}">
+    ${subIcon(v)}
+    <span class="main"><span class="t1">${esc(v.nombre)}${est}</span><span class="t2">${esc(partes.join(' · '))}</span></span>
+    <span class="right"><b class="num">${money(v.monto, v.moneda, true)}</b>${antes}</span></button>`;
+}
+function viewSuscripciones() {
+  const all = subsAll();
+  const act = all.filter(subActiva);
+  const canc = all.filter((v) => !subActiva(v));
+  const oficial = M.cotizacion(state.cots, 'Oficial');
+  const tot = { ARS: 0, USD: 0 };
+  for (const v of act) tot[v.moneda === 'USD' ? 'USD' : 'ARS'] += v.mensual;
+  const pesos = tot.ARS + tot.USD * oficial;
+  return `<div class="page-title"><h1>Suscripciones</h1><span class="spacer"></span><button class="btn ghost" data-act="newSub">+ Nueva</button></div>
+    ${subAvisos().map(subAvisoHtml).join('')}
+    <section class="hero subs-hero"><div class="glow"></div>
+      <div class="eyebrow">POR MES · ${act.length} ACTIVA${act.length === 1 ? '' : 'S'} (LAS ANUALES REPARTIDAS EN 12)</div>
+      <div class="big num">${money(pesos)}</div>
+      <div class="row">
+        <div class="kv"><span>En pesos</span><b class="num">${money(tot.ARS)}</b></div>
+        <div class="kv"><span>En dólares</span><b class="num">${money(tot.USD, 'USD')}</b></div>
+        <div class="kv"><span>Por año (aprox.)</span><b class="num">${money(pesos * 12)}</b></div>
+      </div>
+    </section>
+    <div class="section"><h2>Próximos cobros</h2></div>
+    <div class="list">${act.map(subItem).join('') || '<div class="empty">No hay suscripciones activas.</div>'}</div>
+    <p class="tiny muted" style="margin:10px 2px">Aparecen solas las de la categoría «Suscripciones digitales». <a href="#/suscripciones" data-act="addSubDeb">Agregar otro débito automático</a></p>
+    ${canc.length ? `<button type="button" class="group-h group-toggle" data-act="table" data-id="subsCanc" aria-expanded="${!!ui.showTable.subsCanc}" style="margin-top:14px"><span><i class="caret">${ui.showTable.subsCanc ? '▾' : '▸'}</i>Canceladas</span><span>${canc.length}</span></button>
+      ${ui.showTable.subsCanc ? `<div class="list">${canc.map(subItem).join('')}</div>` : ''}` : ''}`;
+}
+function findSub(key) { return subsAll().find((v) => v.key === key); }
+
+// Gestor de contraseñas (la app no guarda contraseñas: solo abre el gestor y copia el usuario).
+const PWM = {
+  ewallet: { nombre: 'eWallet', android: 'com.iliumsoft.android.ewallet.rw' },
+  bitwarden: { nombre: 'Bitwarden', android: 'com.x8bit.bitwarden', web: 'https://vault.bitwarden.com' },
+  '1password': { nombre: '1Password', android: 'com.onepassword.android', web: 'https://my.1password.com' },
+  otro: { nombre: 'Otro' },
+};
+const getPwm = () => JSON.parse(localStorage.getItem('gtc.pwm') || '{"tipo":"ewallet","url":""}');
+function viewGestor() {
+  const p = getPwm();
+  return `<div class="panel">
+    <div class="section" style="margin-top:0"><h2>Gestor de contraseñas</h2></div>
+    <p class="small muted">Las contraseñas no se guardan en la app. Desde cada suscripción, un botón copia el usuario y abre tu gestor.</p>
+    <div class="field"><label>Gestor</label><select class="input" id="pwmTipo">${Object.entries(PWM).map(([k, v]) => `<option value="${k}" ${p.tipo === k ? 'selected' : ''}>${v.nombre}</option>`).join('')}<option value="" ${!p.tipo ? 'selected' : ''}>Ninguno</option></select></div>
+    <div class="field" ${p.tipo === 'otro' ? '' : 'hidden'} id="pwmUrlF"><label>Link para abrirlo</label><input class="input" id="pwmUrl" value="${esc(p.url || '')}" placeholder="https://…"></div>
+    <p class="tiny muted">${p.tipo === 'ewallet' ? 'En Android se abre la app de eWallet. En Windows eWallet no se puede abrir desde una página: se copia el usuario para que lo busques.' : 'Se guarda en este dispositivo.'}</p>
+  </div>`;
+}
+async function abrirGestor(v) {
+  const p = getPwm();
+  const g = PWM[p.tipo];
+  const cuenta = v.s.cuenta || '';
+  let copiado = false;
+  if (cuenta) { try { await navigator.clipboard.writeText(cuenta); copiado = true; } catch { /* sin permiso */ } }
+  const pre = copiado ? `Copié «${cuenta}». ` : '';
+  if (!g) { toast(`${pre}Elegí tu gestor de contraseñas en Más.`); return; }
+  const android = /Android/i.test(navigator.userAgent);
+  if (p.tipo === 'otro') { if (p.url) window.open(p.url, '_blank', 'noopener'); else toast(`${pre}Poné el link de tu gestor en Más.`); return; }
+  if (android && g.android) { toast(`${pre}Abriendo ${g.nombre}…`); location.href = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${g.android};end`; return; }
+  if (g.web) { window.open(g.web, '_blank', 'noopener'); toast(`${pre}Buscá «${v.nombre}» en ${g.nombre}.`); return; }
+  toast(`${pre}Abrí ${g.nombre} y buscá «${v.nombre}».`, null, 6000);
+}
+
+function openSubForm(v) {
+  const isNew = !v;
+  const s = v ? { ...v.s } : { id: '', estado: 'Activa', frecuencia: 'Mensual', moneda: 'USD', via: 'Directa', formaPago: M.activeCards(state)[0]?.nombre || '' };
+  const m = v?.m;
+  const nombre = v ? v.nombre : '';
+  let icono = s.icono || '';
+  const cards = M.activeCards(state).map((c) => c.nombre);
+  const dl = (id, arr) => `<datalist id="${id}">${arr.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  const cancelUrl = () => $('#sUrlC', document)?.value.trim() || VIA_CANCELAR[$('#sVia', document)?.value.trim()] || (webDomain($('#sWeb', document)?.value) ? `https://${webDomain($('#sWeb', document).value)}` : '');
+  openSheet(`<h3>${isNew ? 'Nueva suscripción' : 'Suscripción'}</h3>
+    <div class="sub-head"><span id="sIcoPrev">${subIcon({ s: { ...s, icono }, nombre: nombre || '?' }, true)}</span>
+      <div class="sub-ico-btns"><label class="btn ghost small-btn">Subir ícono<input type="file" accept="image/*" id="sIcoFile" hidden></label>
+      <button type="button" class="btn ghost small-btn" id="sIcoWeb">Usar el de la web</button></div></div>
+    <div class="field"><label>Nombre</label><input class="input" id="sNom" value="${esc(nombre)}" placeholder="Ej.: Tick Tick"></div>
+    <div class="field"><label>Web del servicio</label><input class="input" id="sWeb" value="${esc(s.web || '')}" placeholder="ticktick.com" inputmode="url" autocomplete="off"></div>
+    ${m ? `<div class="sub-linked"><div><b class="num">${money(v.monto, v.moneda, true)}</b> ${v.frecuencia === 'Anual' ? 'por año' : 'por mes'} · ${esc(m.tarjeta)}</div>
+        <span class="tiny muted">El importe, la tarjeta y la fecha salen del débito automático. Se cambian en el gasto.</span>
+        <button type="button" class="link" id="sOpenMov">Abrir el gasto</button></div>`
+      : `<div class="row2"><div class="field"><label>Importe</label><input class="input" id="sMonto" inputmode="decimal" value="${esc(s.monto ? String(s.monto).replace('.', ',') : '')}"></div>
+        <div class="field"><label>Moneda</label><select class="input" id="sMon"><option ${s.moneda !== 'USD' ? 'selected' : ''}>ARS</option><option ${s.moneda === 'USD' ? 'selected' : ''}>USD</option></select></div></div>
+      <div class="row2"><div class="field"><label>Frecuencia</label><select class="input" id="sFrec"><option ${s.frecuencia !== 'Anual' ? 'selected' : ''}>Mensual</option><option ${s.frecuencia === 'Anual' ? 'selected' : ''}>Anual</option></select></div>
+        <div class="field"><label>Fecha de un cobro</label><input class="input" type="date" id="sFecha" value="${esc(s.fecha || '')}"></div></div>
+      <div class="field"><label>Forma de pago</label><input class="input" id="sPago" list="dlPago" value="${esc(s.formaPago || '')}" autocomplete="off">${dl('dlPago', [...cards, ...SUB_PAGOS])}
+        <span class="tiny muted" id="sPagoHint">${isNew ? 'Si elegís una tarjeta, se crea también el débito automático en Movimientos.' : ''}</span></div>`}
+    <div class="row2"><div class="field"><label>Estado</label><select class="input" id="sEst">${SUB_ESTADOS.map((e) => `<option ${e === (s.estado || 'Activa') ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+      <div class="field"><label>Contratada a través de</label><input class="input" id="sVia" list="dlVia" value="${esc(s.via || 'Directa')}" autocomplete="off">${dl('dlVia', SUB_VIAS)}</div></div>
+    <div class="row2" id="sCancF" ${s.estado === 'Cancelada' ? '' : 'hidden'}><div class="field"><label>Fecha de cancelación</label><input class="input" type="date" id="sFCanc" value="${esc(s.fechaCancelacion || '')}"></div>
+      <div class="field"><label>Vigente hasta</label><input class="input" type="date" id="sVig" value="${esc(s.vigenteHasta || '')}"></div></div>
+    <div class="row2"><div class="field"><label>Cuenta (usuario o mail)</label><input class="input" id="sCta" value="${esc(s.cuenta || '')}" autocomplete="off"></div>
+      <div class="field"><label>Cómo entrás</label><input class="input" id="sAcc" list="dlAcc" value="${esc(s.acceso || '')}" autocomplete="off">${dl('dlAcc', SUB_ACCESOS)}</div></div>
+    <div class="row2"><div class="field"><label>Precio anterior</label><input class="input" id="sAntes" inputmode="decimal" value="${esc(s.precioAnterior ? String(s.precioAnterior).replace('.', ',') : '')}" placeholder="Para ver aumentos"></div>
+      <div class="field"><label>Link para cancelar</label><input class="input" id="sUrlC" value="${esc(s.urlCancelar || '')}" placeholder="Opcional" inputmode="url"></div></div>
+    <div class="field"><label>Notas</label><textarea class="input" id="sNotas" rows="2">${esc(s.notas || '')}</textarea></div>
+    <div class="sub-tools">
+      <button type="button" class="btn ghost" id="sPwm">🔑 ${esc(PWM[getPwm().tipo]?.nombre || 'Gestor')}</button>
+      <button type="button" class="btn ghost" id="sCancel">Ir a cancelar ↗</button>
+      ${isNew ? '' : `<button type="button" class="btn ghost danger-txt" id="sDel">${s.id && !m ? 'Eliminar' : 'Quitar de la lista'}</button>`}
+    </div>
+    <div class="actions"><button class="btn primary" id="sSave">Guardar</button></div>`, (sh) => {
+    const prev = () => { $('#sIcoPrev', sh).innerHTML = subIcon({ s: { ...s, icono, web: $('#sWeb', sh).value }, nombre: $('#sNom', sh).value || '?' }, true); };
+    $('#sNom', sh).addEventListener('input', prev);
+    $('#sWeb', sh).addEventListener('change', prev);
+    $('#sEst', sh).addEventListener('change', (e) => { $('#sCancF', sh).hidden = e.target.value !== 'Cancelada'; if (e.target.value === 'Cancelada' && !$('#sFCanc', sh).value) $('#sFCanc', sh).value = M.todayISO(); });
+    $('#sIcoWeb', sh).addEventListener('click', () => { if (!webDomain($('#sWeb', sh).value)) { toast('Poné primero la web del servicio'); $('#sWeb', sh).focus(); return; } icono = ''; prev(); });
+    $('#sIcoFile', sh).addEventListener('change', (e) => { const f = e.target.files[0]; if (f) openCrop(sh, f, (url) => { icono = url; prev(); }); e.target.value = ''; });
+    $('#sOpenMov', sh)?.addEventListener('click', () => { closeSheet(); setTimeout(() => openMovForm(m), 260); });
+    $('#sPwm', sh).addEventListener('click', () => abrirGestor({ s: { ...s, cuenta: $('#sCta', sh).value.trim() }, nombre: $('#sNom', sh).value.trim() || nombre }));
+    $('#sCancel', sh).addEventListener('click', () => { const u = cancelUrl(); if (u) window.open(u, '_blank', 'noopener'); else toast('Poné la web o el link para cancelar'); });
+    let delArmed = false;
+    $('#sDel', sh)?.addEventListener('click', (e) => {
+      if (!delArmed) { delArmed = true; e.target.textContent = '¿Seguro? Tocá de nuevo'; return; }
+      if (s.id && !m) store.deleteSub(s.id); else store.saveSub({ ...s, movimientoId: m?.id || s.movimientoId, estado: 'Excluida' });
+      closeSheet(); toast(m ? 'Quitada de Suscripciones (el gasto no cambia)' : 'Suscripción eliminada');
+    });
+    $('#sSave', sh).addEventListener('click', () => {
+      const val = (id) => ($(id, sh)?.value || '').trim();
+      const nom = val('#sNom');
+      if (!nom) { $('#sNom', sh).focus(); toast('Poné el nombre'); return; }
+      const out = { ...s, nombre: nom, web: val('#sWeb'), estado: val('#sEst'), via: val('#sVia'), cuenta: val('#sCta'), acceso: val('#sAcc'),
+        precioAnterior: parseMonto(val('#sAntes')) || '', urlCancelar: val('#sUrlC'), notas: val('#sNotas'), icono,
+        fechaCancelacion: val('#sEst') === 'Cancelada' ? val('#sFCanc') : '', vigenteHasta: val('#sEst') === 'Cancelada' ? val('#sVig') : '' };
+      if (m) { out.movimientoId = m.id; if (nom === m.comercio && !s.nombre) out.nombre = ''; }
+      else {
+        const monto = parseMonto(val('#sMonto'));
+        if (isNaN(monto) || !monto) { $('#sMonto', sh).focus(); toast('Poné el importe'); return; }
+        Object.assign(out, { monto, moneda: val('#sMon'), frecuencia: val('#sFrec'), fecha: val('#sFecha'), formaPago: val('#sPago') });
+        const card = state.cards.find((c) => c.nombre === out.formaPago);
+        if (card && !out.movimientoId) {
+          // Pagada con tarjeta: se crea el débito automático y la suscripción queda ligada a él (sin cargar dos veces).
+          const f = out.fecha || M.todayISO();
+          const mov = store.saveMov({ fecha: out.fecha, tarjeta: card.nombre, comercio: nom.toUpperCase(), detalle: '', categoria: 'Suscripciones digitales',
+            tipo: 'Débito automático', frecuencia: out.frecuencia, moneda: out.moneda, monto, cuotas: 1, primerResumen: M.primerResumenPara(f, card),
+            conciliado: false, estado: 'Activo', notas: '', adicional: 'Titular' });
+          Object.assign(out, { movimientoId: mov.id, monto: '', moneda: '', frecuencia: '', fecha: '', formaPago: '' });
+          if (nom.toUpperCase() === mov.comercio) out.nombre = nom;
+        }
+      }
+      store.saveSub(out); closeSheet(); toast('Suscripción guardada');
+    });
+  });
+}
+
+// Recorte del ícono: arrastrar para mover, deslizar para acercar. Sale un PNG chico (96 px) que se guarda en la planilla.
+function openCrop(sh, file, done) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const box = document.createElement('div');
+    box.className = 'crop-layer';
+    box.innerHTML = `<div class="crop-card"><b>Ajustá el ícono</b><canvas width="240" height="240" class="crop-cv"></canvas>
+      <input type="range" min="1" max="4" step="0.01" value="1" class="crop-zoom" aria-label="Acercar">
+      <div class="crop-btns"><button type="button" class="btn ghost" data-c="no">Cancelar</button><button type="button" class="btn primary" data-c="ok">Usar</button></div></div>`;
+    sh.appendChild(box);
+    const cv = box.querySelector('canvas'), ctx = cv.getContext('2d');
+    const base = 240 / Math.min(img.width, img.height);
+    let z = 1, ox = 0, oy = 0;
+    const draw = (c, size) => {
+      const k = size / 240, sc = base * z * k;
+      c.clearRect(0, 0, size, size);
+      c.drawImage(img, size / 2 - (img.width * sc) / 2 + ox * k, size / 2 - (img.height * sc) / 2 + oy * k, img.width * sc, img.height * sc);
+    };
+    const clamp = () => { const w = img.width * base * z, h = img.height * base * z; ox = Math.max(-(w - 240) / 2, Math.min((w - 240) / 2, ox)); oy = Math.max(-(h - 240) / 2, Math.min((h - 240) / 2, oy)); };
+    draw(ctx, 240);
+    box.querySelector('.crop-zoom').addEventListener('input', (e) => { z = Number(e.target.value); clamp(); draw(ctx, 240); });
+    let p = null;
+    cv.addEventListener('pointerdown', (e) => { p = { x: e.clientX, y: e.clientY, ox, oy }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => { if (!p) return; const r = 240 / cv.getBoundingClientRect().width; ox = p.ox + (e.clientX - p.x) * r; oy = p.oy + (e.clientY - p.y) * r; clamp(); draw(ctx, 240); });
+    cv.addEventListener('pointerup', () => { p = null; });
+    box.addEventListener('click', (e) => {
+      const c = e.target.dataset.c; if (!c) return;
+      if (c === 'ok') {
+        const out = document.createElement('canvas'); out.width = out.height = 96;
+        draw(out.getContext('2d'), 96);
+        let data = out.toDataURL('image/png');
+        if (data.length > 40000) data = out.toDataURL('image/jpeg', 0.85);
+        done(data);
+      }
+      box.remove(); URL.revokeObjectURL(url);
+    });
+  };
+  img.onerror = () => { toast('No se pudo leer la imagen'); URL.revokeObjectURL(url); };
+  img.src = url;
+}
+function openAddSubDeb() {
+  const ligadas = new Set(subsAll().map((v) => v.m?.id).filter(Boolean));
+  const excl = new Set(state.subs.filter((x) => x.estado === 'Excluida').map((x) => x.movimientoId));
+  const debs = state.movs.filter((m) => (m.frecuencia === 'Mensual' || m.frecuencia === 'Anual') && m.estado !== 'Baja' && !ligadas.has(m.id))
+    .sort((a, b) => (a.comercio || '').localeCompare(b.comercio || ''));
+  openSheet(`<h3>Agregar un débito automático</h3><p class="small muted">Tocá el que quieras sumar a Suscripciones.</p>
+    <div class="list">${debs.map((m) => `<button class="item" data-pick="${esc(m.id)}"><span class="main"><span class="t1">${esc(m.comercio || m.detalle)}${excl.has(m.id) ? ' <span class="badge">quitada</span>' : ''}</span><span class="t2">${esc(m.detalle && m.detalle !== '?' ? m.detalle + ' · ' : '')}${esc(m.frecuencia)} · ${esc(shortCard(m.tarjeta))}</span></span><span class="right"><b class="num">${money(m.monto, m.moneda, true)}</b></span></button>`).join('') || '<div class="empty">No hay otros débitos automáticos.</div>'}</div>`, (sh) => {
+    sh.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pick]'); if (!b) return;
+      const prevRow = state.subs.find((x) => x.movimientoId === b.dataset.pick);
+      store.saveSub(prevRow ? { ...prevRow, estado: 'Activa' } : { movimientoId: b.dataset.pick, estado: 'Activa' });
+      closeSheet(); toast('Agregada a Suscripciones');
+    });
+  });
+}
+
+// Barra inferior del celular: se desliza; la pestaña activa queda a la vista.
+function navScroll() {
+  const nav = $('#nav');
+  if (matchMedia('(min-width: 900px)').matches) return;
+  const a = nav.querySelector('a.active');
+  if (a && (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth)) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+  if (navScroll.last != null && !a) nav.scrollLeft = navScroll.last;
+  navFade();
+}
+function navFade() {
+  const nav = $('#nav');
+  nav.classList.toggle('more-right', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+  nav.classList.toggle('more-left', nav.scrollLeft > 4);
+}
+$('#nav').addEventListener('scroll', navFade, { passive: true });
+window.addEventListener('resize', () => navFade());
+
 // ---------- eventos ----------
 function parseSheetId(s) {
   const m = String(s).match(/\/d\/([a-zA-Z0-9-_]+)/);
@@ -1115,6 +1394,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'login') { await connect(); }
   else if (act === 'switchAccount') { await connect(true); }
   else if (act === 'logout') { S.signOut(); state.needsLogin = true; render(); }
+  else if (act === 'editSub') { const v = findSub(el.dataset.key); if (v) openSubForm(v); }
+  else if (act === 'newSub') { openSubForm(null); }
+  else if (act === 'addSubDeb') { e.preventDefault(); openAddSubDeb(); }
   else if (act === 'edit') { const m = state.movs.find((x) => x.id === el.dataset.id); if (m) openMovForm(m); }
   else if (act === 'table') { ui.showTable[el.dataset.id] = !ui.showTable[el.dataset.id]; render(); }
   else if (act === 'pesificar') openPesificar(el.dataset.card);
@@ -1144,6 +1426,8 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.filter) { ui.movFilter[el.dataset.filter] = el.value; render(); }
   if (el.classList.contains('adic-color')) { store.saveAdic({ nombre: el.dataset.n, color: el.value }); toast('Color guardado'); setTimeout(syncAdicSheet, 2500); }
+  if (el.id === 'pwmTipo') { const p = getPwm(); p.tipo = el.value; localStorage.setItem('gtc.pwm', JSON.stringify(p)); render(); toast('Gestor guardado'); }
+  if (el.id === 'pwmUrl') { const p = getPwm(); p.url = el.value.trim(); localStorage.setItem('gtc.pwm', JSON.stringify(p)); toast('Link guardado'); }
   if (el.dataset.act === 'concRes') { store.saveResumen(el.dataset.card, ui.ym, { conciliado: el.checked }); toast(el.checked ? 'Resumen marcado como conciliado' : 'Conciliación quitada'); }
 });
 
@@ -1251,7 +1535,7 @@ document.addEventListener('pointerup', () => { if (drag?.moved) { const r = drag
 // Con mouse, la rueda desplaza en horizontal las filas de chips y la tira de tarjetas.
 document.addEventListener('wheel', (e) => {
   if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  const row = e.target.closest?.('.chip-row, .cards-strip');
+  const row = e.target.closest?.('.chip-row, .cards-strip, .nav');
   if (!row || row.scrollWidth <= row.clientWidth) return;
   const max = row.scrollWidth - row.clientWidth;
   if ((e.deltaY < 0 && row.scrollLeft <= 0) || (e.deltaY > 0 && row.scrollLeft >= max - 1)) return;

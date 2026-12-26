@@ -12,6 +12,9 @@ export const COT_COLS = ['moneda', 'nombre', 'compra', 'venta', 'fecha'];
 export const CAT_COLS = ['nombre', 'icono', 'color'];
 export const ADIC_COLS = ['nombre', 'color'];
 export const ATAJO_COLS = ['comercio', 'tipo'];
+// Suscripciones: datos extra. Si tiene movimientoId, importe, moneda, frecuencia y tarjeta salen de ese débito.
+export const SUB_COLS = ['id', 'nombre', 'movimientoId', 'estado', 'frecuencia', 'moneda', 'monto', 'fecha', 'formaPago', 'via',
+  'web', 'urlCancelar', 'cuenta', 'acceso', 'icono', 'precioAnterior', 'fechaCancelacion', 'vigenteHasta', 'notas', 'actualizado'];
 
 // Adicionales de una tarjeta, desde la columna Adicionales de Tarjetas ("Flor 9569, Nico" → ["Flor", "Nico"]).
 export const cardAdicNames = (card) => String(card?.adicionales || '').split(/[,;\n]/)
