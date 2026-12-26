@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const ui = {
   ym: M.currentResumen(),
   upd: { checking: false, remote: null, error: false, at: 0 },
-  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes' },
+  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '' },
   showTable: {},
   res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
 };
@@ -312,6 +312,10 @@ function filteredMovs() {
   return state.movs.filter((m) => {
     if (f.tarjeta && m.tarjeta !== f.tarjeta) return false;
     if (f.categoria && m.categoria !== f.categoria) return false;
+    // Titular / adicionales: sin dato cuenta como Titular.
+    if (f.quien === 'Titular' && M.isAdicional(m)) return false;
+    if (f.quien === '*' && !M.isAdicional(m)) return false;
+    if (f.quien && f.quien !== 'Titular' && f.quien !== '*' && String(m.adicional || '').toLowerCase() !== f.quien.toLowerCase()) return false;
     if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym)) return false;
     if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
     if (f.vista === 'revisar' && !(m.notas || '').toLowerCase().includes('revisar') && m.detalle !== '?') return false;
@@ -332,12 +336,15 @@ function viewMovimientos() {
     groups.get(k).push(m);
   }
   const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(t)}</option>`;
+  // Adicionales: los configurados y los que aparecen en gastos.
+  const quienes = [...new Set([...state.adics.map((a) => a.nombre), ...state.movs.filter(M.isAdicional).map((m) => m.adicional)])];
   return `<div class="page-title"><h1>Movimientos</h1><span class="spacer"></span><span class="muted small">${list.length}</span></div>
     <div class="search">${I.search}<input class="input" id="movQ" placeholder="Buscar comercio, detalle o nota" value="${esc(f.q)}"><button type="button" class="search-clear" data-act="clearQ" data-for="movQ" aria-label="Borrar búsqueda" ${f.q ? '' : 'hidden'}>×</button></div>
     <div class="filters">
       <select class="input" data-filter="vista">${opt('vigentes', 'Vigentes en el mes', f.vista)}${opt('mes', 'Con cuota este mes', f.vista)}${opt('todos', 'Todos', f.vista)}${opt('revisar', 'Para revisar', f.vista)}</select>
       <select class="input" data-filter="tarjeta">${opt('', 'Todas las tarjetas', f.tarjeta)}${M.activeCards(state).map((c) => opt(c.nombre, c.nombre, f.tarjeta)).join('')}</select>
       <select class="input" data-filter="categoria">${opt('', 'Todas las categorías', f.categoria)}${state.cats.map((c) => opt(c.nombre, c.nombre, f.categoria)).join('')}</select>
+      ${quienes.length ? `<select class="input" data-filter="quien">${opt('', 'Titular y adicionales', f.quien)}${opt('Titular', 'Solo titular', f.quien)}${quienes.length > 1 ? opt('*', 'Todos los adicionales', f.quien) : ''}${quienes.map((n) => opt(n, `Solo ${n}`, f.quien)).join('')}</select>` : ''}
     </div>
     <div class="list">
       ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
