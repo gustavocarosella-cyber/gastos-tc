@@ -674,7 +674,7 @@ function openMovForm(existing) {
       <div class="hint" id="fHint"></div>
     </div>
     <div class="field"><label>Comercio</label><input class="input upper" id="fComercio" autocomplete="off" autocapitalize="characters" value="${esc(f.comercio)}" placeholder="Ej.: MERCADOPAGO, CARREFOUR…"><div class="suggest" id="fSug"></div></div>
-    <div class="field"><label>Detalle</label><div class="input-btn"><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"><button type="button" class="case-btn" id="fCase" title="Cambiar mayúsculas / minúsculas" aria-label="Cambiar mayúsculas y minúsculas">Aa</button></div></div>
+    <div class="field"><label>Detalle</label><div class="input-btn"><input class="input" id="fDetalle" value="${esc(f.detalle === '?' ? '' : f.detalle)}" placeholder="Qué compraste"><button type="button" class="case-btn" id="fCase" tabindex="-1" title="Cambiar mayúsculas / minúsculas" aria-label="Cambiar mayúsculas y minúsculas">Aa</button></div></div>
     <div class="field"><label>Tarjeta</label><div class="chip-row" id="fTarjeta">${cards.map((c) => `<button type="button" class="chip ${c.nombre === f.tarjeta ? 'on' : ''}" data-v="${esc(c.nombre)}"><span class="sw" style="background:${esc(c.color)}"></span>${redChip(c)}${esc(c.banco)} ${esc(c.last4)}</button>`).join('')}</div></div>
     <div class="field"><label>Tipo</label><div class="seg full" id="fTipo">${TIPO_OPTS.map(([k, t]) => `<button type="button" data-v="${k}" class="${tipoKey(f) === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="field" id="fCuotasWrap"><label>Cuotas</label><div class="chip-row" id="fCuotas">${cuotaOpts.map((n) => `<button type="button" class="chip ${Number(f.cuotas) === n ? 'on' : ''}" data-v="${n}">${n === 1 ? '1 pago' : n}</button>`).join('')}
@@ -793,6 +793,8 @@ function openMovForm(existing) {
     // Comercio siempre en mayúsculas, sin mover el cursor.
     com.addEventListener('input', () => { const p0 = com.selectionStart, p1 = com.selectionEnd; const up = com.value.toUpperCase(); if (up !== com.value) { com.value = up; com.setSelectionRange(p0, p1); } });
     // Detalle: el botón alterna TODO MAYÚSCULAS → Cada Palabra → todo minúsculas.
+    // Que el botón no le saque el foco al campo: si no, se cierra el teclado y la pantalla salta.
+    $('#fCase', sh).addEventListener('mousedown', (e) => e.preventDefault());
     $('#fCase', sh).addEventListener('click', () => {
       const d = $('#fDetalle', sh); const v = d.value; if (!v) return;
       const up = v.toLocaleUpperCase('es'), low = v.toLocaleLowerCase('es');
@@ -807,10 +809,8 @@ function openMovForm(existing) {
     };
     const applySug = (name) => {
       const s = sug.find((x) => x.comercio.toUpperCase() === name.toUpperCase());
-      if (s && !manualCat && s.categoria) {
-        f.categoria = s.categoria;
-        $$('#fCat button', sh).forEach((x) => x.classList.toggle('on', x.dataset.v === s.categoria));
-      }
+      // La categoría ya no se elige sola por el comercio: queda la que toque el usuario.
+      void s;
     };
     com.addEventListener('input', showSug);
     com.addEventListener('change', () => applySug(com.value));
