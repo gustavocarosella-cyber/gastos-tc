@@ -801,8 +801,9 @@ function openMovForm(existing) {
       <input class="input" id="fCuotasOtro" inputmode="numeric" placeholder="Otra" style="width:80px;padding:7px 10px" value="${cuotaOpts.includes(Number(f.cuotas)) ? '' : esc(f.cuotas)}"></div></div>
     <div class="row2">
       <div class="field"><label id="fFechaLbl">Fecha</label><input class="input" type="date" id="fFecha" value="${esc(f.fecha)}">
-        ${!isNew && existing?.origen === 'Migración' ? '<span class="tiny muted" id="fInicioPrev" hidden>Inicio previo a Dic 2026</span>' : ''}</div>
-      <div class="field"><label id="fPrimerLbl">Resumen de la 1ª cuota</label><input class="input" type="month" id="fPrimer" value="${esc(f.primerResumen)}"></div>
+        ${!isNew && existing?.origen === 'Migración' ? '<span class="tiny muted inicio-prev" id="fInicioPrev" hidden>Inicio previo a Dic 2026</span>' : ''}</div>
+      <div class="field"><label id="fPrimerLbl">Resumen de la 1ª cuota</label><input class="input" type="month" id="fPrimer" value="${esc(f.primerResumen)}">
+        ${!isNew && existing?.origen === 'Migración' ? '<span class="tiny muted inicio-prev" id="fPrimerPrev" hidden>Previo a Dic 2026</span>' : ''}</div>
     </div>
     <details class="more" ${isNew ? '' : 'open'}><summary>Más datos</summary>
       <div class="field"><label>Categoría</label><div class="chip-row wrap" id="fCat">${catChips(f.categoria)}</div>
@@ -831,8 +832,8 @@ function openMovForm(existing) {
       $('#fPrimerLbl', sh).textContent = tk === 'compra' || tk === 'reintegro' ? 'Resumen de la 1ª cuota' : 'Primer débito (resumen)';
       // Débitos: la fecha es la de inicio (primer cobro). En los que vinieron del Excel no se sabe: leyenda.
       const deb = tk === 'mensual' || tk === 'anual', viejo = !!$('#fInicioPrev', sh);
-      $('#fFechaLbl', sh).textContent = !deb ? 'Fecha' : viejo ? 'Fecha de cobro' : 'Fecha de inicio (primer cobro)';
-      if (viejo) $('#fInicioPrev', sh).hidden = !deb;
+      $('#fFechaLbl', sh).textContent = deb ? 'Fecha de inicio (primer cobro)' : 'Fecha';
+      if (viejo) { $('#fInicioPrev', sh).hidden = !deb; $('#fPrimerPrev', sh).hidden = !deb; }
       const card = cardOf(f.tarjeta);
       if (!manualPrimer && f.fecha) $('#fPrimer', sh).value = M.primerResumenPara(f.fecha, card);
       const v = parseMonto(monto.value), n = Number(f.cuotas) || 1;
