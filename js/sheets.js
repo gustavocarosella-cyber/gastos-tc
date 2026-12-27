@@ -1,5 +1,5 @@
 // Acceso a Google: login con Google Identity Services y lectura/escritura con la API de Sheets.
-import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS, SUB_COLS, LEIDO_COLS, CONS_COLS } from './model.js';
+import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS, SUB_COLS, LEIDO_COLS, CONS_COLS, CONC_COLS } from './model.js';
 
 // Sheets para leer y escribir la planilla; Drive solo lectura para ver los resúmenes en PDF.
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
@@ -20,6 +20,8 @@ export const SHEETS = {
   // Resúmenes leídos por Claude, para comparar con lo cargado.
   leidos: { title: 'Resúmenes leídos', cols: LEIDO_COLS, last: 'K', key: (r) => `${r[0]}|${normKeyYM(r[1])}`, optional: true },
   consumos: { title: 'Consumos leídos', cols: CONS_COLS, last: 'O', key: (r) => String(r[0]), optional: true },
+  // Tildes de conciliado, una por gasto y mes.
+  concs: { title: 'Conciliaciones', cols: CONC_COLS, last: 'F', key: (r) => String(r[0]), optional: true },
 };
 function normKeyYM(v) {
   if (typeof v === 'number') {
@@ -154,9 +156,9 @@ export const hasData = (r) => r.some((v) => v !== '' && v != null && v !== false
 // Lee todas las hojas que usa la app.
 export async function pullAll(ssId) {
   const out = await pullKeys(ssId, Object.keys(SHEETS).filter((k) => !SHEETS[k].optional));
-  // Hojas opcionales (pueden no existir en planillas viejas): si falla, quedan vacías.
+  // Hojas opcionales: si no existen (error 400), quedan vacías. Otro error corta la lectura, para no mostrar datos incompletos.
   for (const k of Object.keys(SHEETS).filter((x) => SHEETS[x].optional)) {
-    try { Object.assign(out, await pullKeys(ssId, [k])); } catch { out[k] = []; }
+    try { Object.assign(out, await pullKeys(ssId, [k])); } catch (e) { if (e.status !== 400) throw e; out[k] = []; }
   }
   return out;
 }
@@ -180,8 +182,20 @@ export async function applyOp(ssId, op) {
   const j = await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A2:${def.last}`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
   const rows = j.values || [];
   const idx = rows.findIndex((r) => r.length && def.key(r) === op.key);
+  if (op.type === 'add') {
+    // Varias filas nuevas en una sola escritura. Las que ya están no se repiten.
+    const hay = new Set(rows.filter((r) => r.length).map(def.key));
+    const nuevas = op.rows.filter((r) => !hay.has(def.key(r)));
+    if (!nuevas.length) return;
+    let last = rows.length;
+    while (last > 0 && !hasData(rows[last - 1])) last--;
+    await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A${last + 2}:${def.last}${last + 1 + nuevas.length}`)}?valueInputOption=RAW`, {
+      method: 'PUT', body: JSON.stringify({ values: nuevas }),
+    });
+    return;
+  }
   if (op.type === 'patch') {
-    // Varias filas, solo las columnas indicadas, en una sola escritura (tildar muchos conciliados de una vez).
+    // Varias filas, solo las columnas indicadas. Ya no se genera: queda por si había uno pendiente de una versión anterior.
     const data = [];
     rows.forEach((r, i) => {
       if (!r.length || !op.ids.includes(def.key(r))) return;

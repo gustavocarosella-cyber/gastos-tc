@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.67';
+export const VERSION = '1.68';
 export const FECHA = '2026-12-27';
 export const NOVEDADES = [
+  'Conciliar: cada gasto tiene una tilde por mes, así en enero no aparece tildado lo que controlaste en diciembre. Los débitos anuales tienen casilla solo en el mes en que se cobran; en los demás van aparte.',
   'Comparar con el resumen: controla que el banco devuelva la percepción en dólares (RG 4815) en el resumen siguiente y avisa si no vino o no da igual.',
   'Comparar con el resumen: los consumos de una tarjeta adicional muestran el nombre al lado de la fecha.',
   'Resúmenes › Comparar con lo cargado: muestra qué coincide, qué falta y qué no da, y corrige o agrega con tu confirmación. El cierre y el vencimiento salen del resumen.',

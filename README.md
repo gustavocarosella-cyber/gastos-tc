@@ -17,6 +17,8 @@ y guarda todo en una planilla de Google Sheets, que se puede seguir editando a m
   hojas mandan sobre los días habituales de la tarjeta.
   También controla que la percepción en dólares (RG 4815) de un resumen vuelva en el siguiente, como fila de clase `Cargo` con
   importe negativo, y avisa si no vino o no da igual. No cambia los totales de gastos.
+- **Conciliado.** La hoja `Conciliaciones` tiene una fila por gasto y mes controlado (`Clave` = `ID|AAAA-MM`): si la fila está, ese mes está
+  tildado. Un gasto se puede tildar solo en los meses en que se cobra. La columna `Conciliado` de `Movimientos` es de versiones anteriores y no se usa.
 - **Dólares.** Los consumos en USD se guardan en USD. El total en pesos usa el dólar oficial, salvo que marques el resumen
   como pesificado (se usa la cotización tarjeta o el monto real, y se muestra el sobrecosto).
 
