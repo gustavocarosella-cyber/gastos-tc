@@ -441,7 +441,7 @@ details.more summary::-webkit-details-marker { display: none; }
 a.btn#sPwm { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 /* Ficha abierta: la página de atrás no se mueve. En Android, si el scroll pasaba a la página,
    la barra de Chrome aparecía/desaparecía y los toques en la ficha quedaban corridos (no respondían). */
-html.sheet-open, html.sheet-open body { overflow: hidden; overscroll-behavior: none; }
+html.sheet-open { overflow: hidden; overscroll-behavior: none; }
 .sheet { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 @supports (height: 1dvh) { .sheet { max-height: 94dvh; } @media (min-width: 700px) { .sheet { max-height: 90dvh; } } }
 @media (max-width: 699px) { .backdrop { backdrop-filter: none; } }
