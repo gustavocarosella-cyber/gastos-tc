@@ -143,6 +143,25 @@ export function comparar({ movs, consumos, tarjeta, mes, leido = null, ultimoSin
   return r;
 }
 
+// Percepción de Ganancias sobre los consumos en dólares. Si el saldo en dólares se paga con dólares, el banco la devuelve
+// en el resumen siguiente. Se reconoce por el número de resolución: importe positivo = percepción, negativo = devolución.
+export const esPercepcionUsd = (l) => l.clase === 'Cargo' && l.moneda === 'ARS' && /\bRG\W*(4815|5463|5617)\b/i.test(l.comercio);
+
+// Compara la devolución de este resumen con la percepción del anterior. null = no hay nada que controlar.
+// estado: igual, distinta, falta, pesificado (no corresponde devolución) o sinDato (no se leyó el resumen anterior).
+export function controlDevolucion({ consumos, tarjeta, mes, leidoAntes = false, pesificadoAntes = false }) {
+  const antes = ymAdd(mes, -1);
+  const ls = consumos.filter((l) => l.tarjeta === tarjeta && esPercepcionUsd(l));
+  const suma = (ym, signo) => cent(ls.reduce((t, l) => (l.mes === ym && Math.sign(l.importe) === signo ? t + Math.abs(l.importe) : t), 0));
+  const esperada = suma(antes, 1), devuelta = suma(mes, -1);
+  if (!esperada && !devuelta) return null;
+  let estado = 'igual';
+  if (!esperada && !leidoAntes) estado = 'sinDato';
+  else if (!devuelta) estado = pesificadoAntes ? 'pesificado' : 'falta';
+  else if (Math.abs(esperada - devuelta) > TOL_CUOTA) estado = 'distinta';
+  return { estado, antes, esperada, devuelta, aviso: estado === 'falta' || estado === 'distinta' };
+}
+
 // Gasto nuevo a partir de un consumo del resumen.
 export function movDesde(l) {
   const mp = /^MERPAGO\s*\*/i.test(l.comercio);
