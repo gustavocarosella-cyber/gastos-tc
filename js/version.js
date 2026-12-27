@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.54';
+export const VERSION = '1.55';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Movimientos: en las compras en cuotas se ve grande la cuota («6 x $ 5.207,33») y abajo el TOTAL.',
   'Todos los importes con 2 decimales y separador de miles (también en los campos para escribir).',
   'Al abrir y guardar un gasto, la lista queda donde estaba (no vuelve al principio).',
   'Movimientos: la cuota va junto a la fecha, al lado del comercio.',

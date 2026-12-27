@@ -281,7 +281,10 @@ function movItem(m, ym = ui.ym, opts = {}) {
     if (partes.length) fCompra = ` <span class="t1-fecha">${esc(partes.join(' - '))}</span>`;
   }
   const right = opts.total
-    ? `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${m.cuotas > 1 ? `${m.cuotas} × ${money(m.monto / m.cuotas, m.moneda, true)}` : esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`
+    ? (m.cuotas > 1
+      // En cuotas: arriba la cuota ("6 x $ 5.207,33"), abajo el total ("TOTAL $ 31.244,00").
+      ? `<b class="num ${m.monto < 0 ? 'neg' : ''}"><span class="cuo-n">${m.cuotas} x</span> ${money(m.monto / m.cuotas, m.moneda, true)}</b><span class="tiny muted">TOTAL ${money(m.monto, m.moneda, true)}</span>`
+      : `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`)
     : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
   return `<button class="item ${M.isActive(m) ? '' : 'inactive'}${adicAttr(m)}" data-act="edit" data-id="${esc(m.id)}">
     <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
