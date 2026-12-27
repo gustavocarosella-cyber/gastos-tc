@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.42';
+export const VERSION = '1.43';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Gestor de contraseñas: se agregó Proton Pass.',
   'Ficha de suscripción: botones del gestor y de cancelar con el mismo ancho; «Quitar» centrado.',
   'Reclamos y reintegros ahora es una pestaña propia, entre Suscripciones y Más.',
   'Suscripción cancelada: eligís el último resumen con cobro y el débito deja de sumar desde el siguiente (en la app y en la planilla).',

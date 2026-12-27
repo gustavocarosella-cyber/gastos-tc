@@ -1197,6 +1197,7 @@ function findSub(key) { return subsAll().find((v) => v.key === key); }
 const PWM = {
   ewallet: { nombre: 'eWallet', android: 'com.iliumsoft.android.ewallet.rw' },
   bitwarden: { nombre: 'Bitwarden', android: 'com.x8bit.bitwarden', web: 'https://vault.bitwarden.com' },
+  protonpass: { nombre: 'Proton Pass', android: 'proton.android.pass', web: 'https://pass.proton.me' },
   '1password': { nombre: '1Password', android: 'com.onepassword.android', web: 'https://my.1password.com' },
   otro: { nombre: 'Otro' },
 };
