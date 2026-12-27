@@ -25,7 +25,7 @@ function mesInicial(hoy = new Date()) {
 const ui = {
   ym: mesInicial(),
   upd: { checking: false, remote: null, error: false, at: 0 },
-  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '', conc: '' },
+  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '', conc: '', orden: 'desc' },
   concMode: localStorage.getItem('gtc.concMode') === '1',
   showTable: {},
   res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
@@ -335,6 +335,14 @@ function viewTarjeta(id) {
       <div class="panel">
         <dl class="kv-list">
           <dt>Resumen</dt><dd>${M.ymLabel(ui.ym, true)}</dd>
+          <dt>Cierre</dt><dd>${(() => {
+            // Cierra en el mismo mes del vencimiento si el día de vencimiento es posterior al de cierre (Supervielle); si no, el mes anterior (Nación).
+            const dc = Number(card.diaCierre) || M.DEFAULT_CIERRE, dv = Number(card.diaVencimiento) || M.DEFAULT_VTO;
+            const [y, mo] = ui.ym.split('-').map(Number);
+            const f = new Date(y, mo - 1 - (dv > dc ? 0 : 1), 1);
+            f.setDate(Math.min(dc, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate()));
+            return f.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }) + (card.diaCierre ? '' : ' <span class="tiny muted">(estimado)</span>');
+          })()}</dd>
           <dt>Vencimiento</dt><dd>${vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${card.diaVencimiento ? '' : ' <span class="tiny muted">(estimado)</span>'}</dd>
           <dt>En pesos</dt><dd class="num">${money(r.ars, 'ARS', true)}</dd>
           <dt>En dólares</dt><dd class="num">${money(r.usd, 'USD')}${r.res?.pesificado ? ' <span class="badge warn">Pesificado</span>' : ''}</dd>
@@ -380,7 +388,8 @@ function viewMovimientos() {
   const f = ui.movFilter;
   const list = filteredMovs();
   const recur = list.filter((m) => m.frecuencia !== 'Única');
-  const compras = list.filter((m) => m.frecuencia === 'Única').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const asc = f.orden === 'asc';
+  const compras = list.filter((m) => m.frecuencia === 'Única').sort((a, b) => asc ? (a.fecha || '').localeCompare(b.fecha || '') : (b.fecha || '').localeCompare(a.fecha || ''));
   const groups = new Map();
   for (const m of compras) {
     const k = m.fecha ? m.fecha.slice(0, 7) : 'sin';
@@ -398,6 +407,7 @@ function viewMovimientos() {
       <select class="input" data-filter="categoria">${opt('', 'Todas las categorías', f.categoria)}${state.cats.map((c) => opt(c.nombre, c.nombre, f.categoria)).join('')}</select>
       ${quienes.length ? `<select class="input" data-filter="quien">${opt('', 'Titular y adicionales', f.quien)}${opt('Titular', 'Solo titular', f.quien)}${quienes.length > 1 ? opt('*', 'Todos los adicionales', f.quien) : ''}${quienes.map((n) => opt(n, `Solo ${n}`, f.quien)).join('')}</select>` : ''}
       <select class="input" data-filter="detalle">${opt('', 'Con y sin detalle', f.detalle)}${opt('vacio', 'Sin detalle', f.detalle)}</select>
+      <select class="input" data-filter="orden">${opt('desc', 'Más recientes primero', f.orden)}${opt('asc', 'Más antiguos primero', f.orden)}</select>
       <select class="input" data-filter="conc">${opt('', 'Conciliados y sin conciliar', f.conc)}${opt('no', 'Falta conciliar', f.conc)}${opt('si', 'Conciliados', f.conc)}</select>
       <label class="conc-toggle"><input type="checkbox" data-act="concMode" ${ui.concMode ? 'checked' : ''}><span>Conciliar</span></label>
     </div>
