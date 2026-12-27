@@ -508,7 +508,7 @@ function viewMas() {
   const fechaCot = state.cots.find((c) => c.nombre === 'Oficial')?.fecha;
   return `<div class="page-title"><h1>Más</h1></div>
     <div class="grid-2">
-      <div class="panel">
+      <div class="panel panel-usd">
         <div class="section" style="margin-top:0"><h2>Dólar</h2><button class="link" data-act="refreshCot">Actualizar</button></div>
         <dl class="kv-list">${cots.map((c) => `<dt>${esc(c.nombre)}</dt><dd class="num">${money(Number(c.venta), 'ARS', true)}</dd>`).join('')}</dl>
         <p class="tiny muted">${fechaCot ? `Actualizado: ${esc(new Date(fechaCot).toLocaleString('es-AR'))}` : ''} · Fuente: dolarapi.com</p>

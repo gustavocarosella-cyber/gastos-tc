@@ -433,3 +433,8 @@ details.more summary::-webkit-details-marker { display: none; }
 .crop-zoom { width: 240px; }
 .crop-btns { display: flex; gap: 10px; }
 .row2[hidden], .field[hidden] { display: none; }
+/* Más › Dólar: verde pastel claro (texto oscuro para que se lea en tema claro y oscuro). */
+.panel.panel-usd { background: #DDF2E3; border-color: #BFE3C9; color: #10301c; }
+.panel.panel-usd h2, .panel.panel-usd dt, .panel.panel-usd dd { color: #10301c; }
+.panel.panel-usd .muted, .panel.panel-usd .tiny { color: #3f6049; }
+.panel.panel-usd .link { color: #1b6b3a; }
