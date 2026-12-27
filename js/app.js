@@ -1209,20 +1209,26 @@ function viewGestor() {
     <p class="small muted">Las contraseñas no se guardan en la app. Desde cada suscripción, un botón copia el usuario y abre tu gestor.</p>
     <div class="field"><label>Gestor</label><select class="input" id="pwmTipo">${Object.entries(PWM).map(([k, v]) => `<option value="${k}" ${p.tipo === k ? 'selected' : ''}>${v.nombre}</option>`).join('')}<option value="" ${!p.tipo ? 'selected' : ''}>Ninguno</option></select></div>
     <div class="field" ${p.tipo === 'otro' ? '' : 'hidden'} id="pwmUrlF"><label>Link para abrirlo</label><input class="input" id="pwmUrl" value="${esc(p.url || '')}" placeholder="https://…"></div>
-    <p class="tiny muted">${p.tipo === 'ewallet' ? 'En Android se abre la app de eWallet. En Windows eWallet no se puede abrir desde una página: se copia el usuario para que lo busques.' : 'Se guarda en este dispositivo.'}</p>
+    <p class="tiny muted">${p.tipo === 'ewallet' ? 'En Android se abre eWallet en Google Play, donde tocás «Abrir» (Android no deja abrirla directo desde una página). En Windows se copia el usuario para que lo busques.' : 'Se guarda en este dispositivo.'}</p>
   </div>`;
 }
-async function abrirGestor(v) {
+// Ojo: Chrome en Android no deja que una página abra una app que no ofrece links (como eWallet).
+// Lo que sí funciona: abrir su página de Google Play, donde está el botón "Abrir".
+// La navegación va antes de cualquier espera, para no perder el permiso del toque.
+function abrirGestor(v) {
   const p = getPwm();
   const g = PWM[p.tipo];
   const cuenta = v.s.cuenta || '';
-  let copiado = false;
-  if (cuenta) { try { await navigator.clipboard.writeText(cuenta); copiado = true; } catch { /* sin permiso */ } }
-  const pre = copiado ? `Copié «${cuenta}». ` : '';
+  if (cuenta) navigator.clipboard?.writeText(cuenta).catch(() => {});
+  const pre = cuenta ? `Copié «${cuenta}». ` : '';
   if (!g) { toast(`${pre}Elegí tu gestor de contraseñas en Más.`); return; }
   const android = /Android/i.test(navigator.userAgent);
   if (p.tipo === 'otro') { if (p.url) window.open(p.url, '_blank', 'noopener'); else toast(`${pre}Poné el link de tu gestor en Más.`); return; }
-  if (android && g.android) { toast(`${pre}Abriendo ${g.nombre}…`); location.href = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${g.android};end`; return; }
+  if (android && g.android) {
+    location.href = `intent://details?id=${g.android}#Intent;scheme=market;package=com.android.vending;end`;
+    toast(`${pre}Tocá «Abrir» en Google Play para entrar a ${g.nombre}.`, null, 6000);
+    return;
+  }
   if (g.web) { window.open(g.web, '_blank', 'noopener'); toast(`${pre}Buscá «${v.nombre}» en ${g.nombre}.`); return; }
   toast(`${pre}Abrí ${g.nombre} y buscá «${v.nombre}».`, null, 6000);
 }
