@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.69';
+export const VERSION = '1.70';
 export const FECHA = '2026-12-27';
 export const NOVEDADES = [
+  'Resúmenes › Comparar con lo cargado: cada tarjeta muestra también si el resumen ya está conciliado o falta conciliar.',
   'Cambios sin subir: cartel fijo arriba, aviso al cerrar la app y un cambio viejo ya no pisa uno más nuevo de otro dispositivo.',
   'Conciliar: cada gasto tiene una tilde por mes, así en enero no aparece tildado lo que controlaste en diciembre. Los débitos anuales tienen casilla solo en el mes en que se cobran; en los demás van aparte.',
   'Comparar con el resumen: controla que el banco devuelva la percepción en dólares (RG 4815) en el resumen siguiente y avisa si no vino o no da igual.',

@@ -592,9 +592,10 @@ function compararList() {
   return `<div class="section"><h2>Comparar con lo cargado</h2><span class="tiny muted">${M.ymLabel(ui.ym)}</span></div>
     <div class="list" style="margin-bottom:18px">${ls.map((l) => {
     const c = cardOf(l.tarjeta), r = compararCard(l.tarjeta, l.mes), d = devolucionDe(l.tarjeta, l.mes), rev = r.pendientes || d?.aviso;
-    return `<a class="item" href="#/comparar/${encodeURIComponent(c.id)}"><span class="ic" style="background:color-mix(in srgb, ${esc(c.color || '#1565c0')} 22%, transparent)">${rev ? '🔎' : '✅'}</span>
+    const conc = state.resumenes.find((x) => x.tarjeta === l.tarjeta && x.mes === l.mes)?.conciliado;
+    return `<a class="item cmp-item" href="#/comparar/${encodeURIComponent(c.id)}"><span class="ic" style="background:color-mix(in srgb, ${esc(c.color || '#1565c0')} 22%, transparent)">${rev ? '🔎' : '✅'}</span>
       <span class="main"><span class="t1">${esc(l.tarjeta)}</span><span class="t2">${r.ok.length} coinciden</span></span>
-      <span class="right"><span class="badge ${rev ? 'warn' : 'good'}">${pendTxt(r.pendientes, d)}</span></span></a>`;
+      <span class="right cmp-badges"><span class="badge ${rev ? 'warn' : 'good'}">${pendTxt(r.pendientes, d)}</span>${conc ? '<span class="badge solid">✓ Resumen conciliado</span>' : '<span class="badge outline">Falta conciliar</span>'}</span></a>`;
   }).join('')}</div>`;
 }
 const DIF_TXT = {
