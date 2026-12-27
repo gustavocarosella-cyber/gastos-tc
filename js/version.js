@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.51';
+export const VERSION = '1.52';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Movimientos: la cuota va junto a la fecha, al lado del comercio.',
   'Movimientos: la fecha de compra va a la derecha del comercio.',
   'Movimientos: cada compra muestra su fecha, y filtro «Sin detalle» para completarlas.',
   'Más › Dólar: marco interno fino gris (prueba).',
