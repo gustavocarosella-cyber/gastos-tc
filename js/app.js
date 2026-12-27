@@ -1212,25 +1212,30 @@ function viewGestor() {
     <p class="tiny muted">${p.tipo === 'ewallet' ? 'En Android se abre eWallet en Google Play, donde tocás «Abrir» (Android no deja abrirla directo desde una página). En Windows se copia el usuario para que lo busques.' : 'Se guarda en este dispositivo.'}</p>
   </div>`;
 }
-// Ojo: Chrome en Android no deja que una página abra una app que no ofrece links (como eWallet).
-// Lo que sí funciona: abrir su página de Google Play, donde está el botón "Abrir".
-// La navegación va antes de cualquier espera, para no perder el permiso del toque.
-function abrirGestor(v) {
+// El botón del gestor es un link de verdad (no una navegación por código): en Android es lo más confiable.
+// En Android: intent a Google Play (página del gestor, con su botón "Abrir"); si falla, la página web de Play.
+// En la PC: la web del gestor, o nada si no tiene (eWallet): entonces solo copia el usuario.
+function pwmLink() {
+  const p = getPwm();
+  const g = PWM[p.tipo];
+  if (!g) return '';
+  if (p.tipo === 'otro') return p.url || '';
+  if (/Android/i.test(navigator.userAgent) && g.android) {
+    const play = `https://play.google.com/store/apps/details?id=${g.android}`;
+    return `intent://details?id=${g.android}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(play)};end`;
+  }
+  return g.web || '';
+}
+function abrirGestor(v, e) {
   const p = getPwm();
   const g = PWM[p.tipo];
   const cuenta = v.s.cuenta || '';
   if (cuenta) navigator.clipboard?.writeText(cuenta).catch(() => {});
-  const pre = cuenta ? `Copié «${cuenta}». ` : '';
-  if (!g) { toast(`${pre}Elegí tu gestor de contraseñas en Más.`); return; }
-  const android = /Android/i.test(navigator.userAgent);
-  if (p.tipo === 'otro') { if (p.url) window.open(p.url, '_blank', 'noopener'); else toast(`${pre}Poné el link de tu gestor en Más.`); return; }
-  if (android && g.android) {
-    location.href = `intent://details?id=${g.android}#Intent;scheme=market;package=com.android.vending;end`;
-    toast(`${pre}Tocá «Abrir» en Google Play para entrar a ${g.nombre}.`, null, 6000);
-    return;
-  }
-  if (g.web) { window.open(g.web, '_blank', 'noopener'); toast(`${pre}Buscá «${v.nombre}» en ${g.nombre}.`); return; }
-  toast(`${pre}Abrí ${g.nombre} y buscá «${v.nombre}».`, null, 6000);
+  const pre = cuenta ? `Copié «${cuenta}». ` : 'La suscripción no tiene cuenta cargada. ';
+  const link = pwmLink();
+  if (!g) { e?.preventDefault(); toast(`${pre}Elegí tu gestor de contraseñas en Más.`, null, 6000); return; }
+  if (!link) { e?.preventDefault(); toast(`${pre}Abrí ${g.nombre} y buscá «${v.nombre}».`, null, 6000); return; }
+  toast(link.startsWith('intent:') ? `${pre}Abriendo Google Play: tocá «Abrir» para entrar a ${g.nombre}.` : `${pre}Buscá «${v.nombre}» en ${g.nombre}.`, null, 6000);
 }
 
 function openSubForm(v) {
@@ -1269,7 +1274,7 @@ function openSubForm(v) {
       <div class="field"><label>Link para cancelar</label><input class="input" id="sUrlC" value="${esc(s.urlCancelar || '')}" placeholder="Opcional" inputmode="url"></div></div>
     <div class="field"><label>Notas</label><textarea class="input" id="sNotas" rows="2">${esc(s.notas || '')}</textarea></div>
     <div class="sub-tools">
-      <button type="button" class="btn ghost" id="sPwm">🔑 ${esc(PWM[getPwm().tipo]?.nombre || 'Gestor')}</button>
+      <a class="btn ghost" id="sPwm" href="${esc(pwmLink() || '#')}" ${/^https?:/.test(pwmLink()) ? 'target="_blank" rel="noopener"' : ''}>🔑 ${esc(PWM[getPwm().tipo]?.nombre || 'Gestor')}</a>
       <button type="button" class="btn ghost" id="sCancel">Ir a cancelar ↗</button>
       ${isNew ? '' : `<button type="button" class="btn ghost danger-txt" id="sDel">${s.id && !m ? 'Eliminar' : 'Quitar de la lista'}</button>`}
     </div>
@@ -1288,7 +1293,7 @@ function openSubForm(v) {
     $('#sIcoWeb', sh).addEventListener('click', () => { if (!webDomain($('#sWeb', sh).value)) { toast('Poné primero la web del servicio'); $('#sWeb', sh).focus(); return; } icono = ''; prev(); });
     $('#sIcoFile', sh).addEventListener('change', (e) => { const f = e.target.files[0]; if (f) openCrop(sh, f, (url) => { icono = url; prev(); }); e.target.value = ''; });
     $('#sOpenMov', sh)?.addEventListener('click', () => { closeSheet(); setTimeout(() => openMovForm(m), 260); });
-    $('#sPwm', sh).addEventListener('click', () => abrirGestor({ s: { ...s, cuenta: $('#sCta', sh).value.trim() }, nombre: $('#sNom', sh).value.trim() || nombre }));
+    $('#sPwm', sh).addEventListener('click', (e) => abrirGestor({ s: { ...s, cuenta: $('#sCta', sh).value.trim() }, nombre: $('#sNom', sh).value.trim() || nombre }, e));
     $('#sCancel', sh).addEventListener('click', () => { const u = cancelUrl(); if (u) window.open(u, '_blank', 'noopener'); else toast('Poné la web o el link para cancelar'); });
     let delArmed = false;
     $('#sDel', sh)?.addEventListener('click', (e) => {

@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.45';
+export const VERSION = '1.46';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Botón del gestor de contraseñas: ahora es un link directo (más confiable en Android) y siempre muestra un mensaje.',
   'Botón del gestor de contraseñas en Android: ahora abre su página de Google Play con el botón «Abrir».',
   'Más › Dólar con fondo verde pastel.',
   'Gestor de contraseñas: se agregó Proton Pass.',
