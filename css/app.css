@@ -470,3 +470,17 @@ html.sheet-open { overflow: hidden; overscroll-behavior: none; }
 .month-switch button.tope { opacity: .35; }
 .inicio-prev { display: block; margin-top: 4px; font-size: 11px; }
 .inicio-prev[hidden] { display: none; }
+/* Comparar el resumen con lo cargado. */
+.cmp-row { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.cmp-row:last-child { border-bottom: 0; }
+.cmp-top { display: flex; gap: 12px; align-items: flex-start; }
+.cmp-top > b { flex: none; }
+.cmp-main { flex: 1; min-width: 0; }
+.cmp-t1 { font-weight: 600; overflow-wrap: anywhere; }
+.cmp-t1 .t1-fecha { font-size: 13px; font-weight: 400; color: var(--text-secondary); white-space: nowrap; }
+.cmp-t2 { font-size: 13px; color: var(--text-secondary); margin-top: 3px; overflow-wrap: anywhere; }
+.cmp-dif { color: var(--warning); font-weight: 600; }
+.cmp-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.cmp-row .cmp-btns .btn { padding: 7px 12px; font-size: 13.5px; }
+.cmp-det { margin-top: 14px; }
+.cmp-det summary { cursor: pointer; padding: 10px 4px; font-weight: 600; color: var(--text-secondary); }

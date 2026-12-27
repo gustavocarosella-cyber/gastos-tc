@@ -45,5 +45,14 @@ export function demoData() {
     ['Seguros', '🛡️', '#5E35B1'], ['Suscripciones digitales', '🎬', '#D81B60'], ['Clubes y deportes', '🏋️', '#7CB342'],
     ['Regalos', '🎁', '#F4511E'], ['Ropa', '👕', '#AB47BC'], ['Educación', '📚', '#3949AB'], ['Viajes', '✈️', '#039BE5'],
     ['Cargos bancarios', '🏦', '#757575'], ['Otros', '•', '#9E9E9E']];
-  return { movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [] };
+  // Resumen de ejemplo para la comparación: uno coincide, uno no da, uno falta y uno no vino.
+  const t = n(0);
+  const leidos = [[t, cur, `${ymAdd(cur, -1)}-24`, `${cur}-05`, `${cur}-24`, `${ymAdd(cur, 1)}-05`, 345000, 9.99, '', 'OK', '']];
+  const cons = (k, fecha, comercio, cuota, cuotas, moneda, importe) => [`c${k}`, t, cur, fecha, comercio, cuota, cuotas, moneda, importe, 'Titular', '', 'Consumo', '', '', ''];
+  const consumos = [
+    cons(1, '2026-07-12', 'TIENDA ELECTRO', 6, 12, 'ARS', 150000), cons(2, '2026-10-03', 'MERPAGO*AURICULARES', 3, 6, 'ARS', 40000),
+    cons(3, '2026-11-20', 'SUPERMERCADO CENTRAL', 1, 6, 'ARS', 61666.67), cons(4, '2026-12-01', 'MERPAGO*PINTURERIA', 1, 3, 'ARS', 21000),
+    cons(5, '2026-12-02', 'STREAMING PLUS', 1, 1, 'USD', 9.99),
+  ];
+  return { leidos, consumos, movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [] };
 }

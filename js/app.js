@@ -2,6 +2,7 @@ import * as M from './model.js';
 import * as store from './store.js';
 import * as S from './sheets.js';
 import * as R from './resumenes.js';
+import * as C from './conciliar.js';
 import * as V from './version.js';
 
 const { state } = store;
@@ -28,6 +29,7 @@ const ui = {
   movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '', conc: '', orden: 'desc' },
   concMode: localStorage.getItem('gtc.concMode') === '1',
   showTable: {},
+  cmpAbierto: {},
   res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
 };
 
@@ -86,7 +88,7 @@ const ROUTES = [
 function renderChrome() {
   const route = location.hash || '#/';
   $('#nav').innerHTML = ROUTES.map(([h, t, ic]) => {
-    const active = h === '#/' ? route === '#/' : route.startsWith(h) || (h === '#/tarjetas' && route.startsWith('#/tarjeta/'));
+    const active = h === '#/' ? route === '#/' : route.startsWith(h) || (h === '#/tarjetas' && route.startsWith('#/tarjeta/')) || (h === '#/resumenes' && route.startsWith('#/comparar/'));
     return `<a href="${h}" class="${active ? 'active' : ''}">${ic}<span>${t}</span></a>`;
   }).join('');
   navScroll();
@@ -123,6 +125,7 @@ function render() {
   else if (r.startsWith('#/tarjetas')) html = viewTarjetas();
   else if (r.startsWith('#/movimientos')) html = viewMovimientos();
   else if (r.startsWith('#/cuotas')) html = viewCuotas();
+  else if (r.startsWith('#/comparar/')) html = viewComparar(decodeURIComponent(r.slice(11)));
   else if (r.startsWith('#/resumenes')) html = viewResumenes();
   else if (r.startsWith('#/suscripciones')) html = viewSuscripciones();
   else if (r.startsWith('#/reclamos')) html = viewReclamos();
@@ -335,15 +338,8 @@ function viewTarjeta(id) {
       <div class="panel">
         <dl class="kv-list">
           <dt>Resumen</dt><dd>${M.ymLabel(ui.ym, true)}</dd>
-          <dt>Cierre</dt><dd>${(() => {
-            // Cierra en el mismo mes del vencimiento si el día de vencimiento es posterior al de cierre (Supervielle); si no, el mes anterior (Nación).
-            const dc = Number(card.diaCierre) || M.DEFAULT_CIERRE, dv = Number(card.diaVencimiento) || M.DEFAULT_VTO;
-            const [y, mo] = ui.ym.split('-').map(Number);
-            const f = new Date(y, mo - 1 - (dv > dc ? 0 : 1), 1);
-            f.setDate(Math.min(dc, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate()));
-            return f.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }) + (card.diaCierre ? '' : ' <span class="tiny muted">(estimado)</span>');
-          })()}</dd>
-          <dt>Vencimiento</dt><dd>${vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${card.diaVencimiento ? '' : ' <span class="tiny muted">(estimado)</span>'}</dd>
+          <dt>Cierre</dt><dd>${M.fechaCierre(card, ui.ym).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${fechaNota(card, 'cierre', card.diaCierre)}</dd>
+          <dt>Vencimiento</dt><dd>${vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${fechaNota(card, 'vencimiento', card.diaVencimiento)}</dd>
           <dt>En pesos</dt><dd class="num">${money(r.ars, 'ARS', true)}</dd>
           <dt>En dólares</dt><dd class="num">${money(r.usd, 'USD')}${r.res?.pesificado ? ' <span class="badge warn">Pesificado</span>' : ''}</dd>
           ${r.res?.pesificado ? `<dt>Pagado en pesos</dt><dd class="num">${money(r.usdEnPesos, 'ARS', true)}</dd><dt>Sobrecosto vs. oficial</dt><dd class="num" style="color:var(--critical)">${money(r.sobrecosto, 'ARS', true)}</dd>` : ''}
@@ -353,6 +349,7 @@ function viewTarjeta(id) {
         <label class="switch"><span><b>Resumen conciliado</b><br><span class="small muted">Lo controlaste contra el resumen del banco</span></span>
           <input type="checkbox" data-act="concRes" data-card="${esc(card.nombre)}" ${r.res?.conciliado ? 'checked' : ''}></label>
         ${r.usd > 0 || r.res?.pesificado ? `<button class="btn ${r.res?.pesificado ? 'ghost' : 'danger'} block" data-act="pesificar" data-card="${esc(card.nombre)}">${r.res?.pesificado ? 'Editar pesificación' : 'El banco lo pesificó'}</button>` : ''}
+        ${botonComparar(card)}
         ${resumenesDeTarjeta(card, ui.ym)}
         ${card.notas ? `<p class="small muted">${esc(card.notas)}</p>` : ''}
       </div>
@@ -530,9 +527,169 @@ function viewResumenes() {
       <select class="input" id="resCard"><option value="">Todas las tarjetas</option>${cardsWith.map((c) => `<option value="${esc(c.id)}" ${ui.res.card === c.id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>
       <div class="seg">${[['resumen', 'Resúmenes'], ['todos', 'Todo']].map(([k, t]) => `<button type="button" data-act="resKind" data-v="${k}" class="${ui.res.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     </div>`;
+  const cmp = compararList();
   const body = d && d.folderId === folder ? `<div id="resList" class="list">${resList()}</div><p class="tiny muted" style="margin-top:12px">${d.items.length} archivos · actualizado ${new Date(d.at).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · <a href="#/resumenes" data-act="resConfig">Cambiar carpeta</a></p>`
     : ui.res.loading ? '<div class="empty">Leyendo la carpeta de Drive…</div>' : '';
-  return head + banner + (ui.res.showConfig ? setup : '') + filters + body;
+  return head + banner + (ui.res.showConfig ? setup : '') + cmp + filters + body;
+}
+
+// ---------- comparar el resumen con lo cargado ----------
+// Las fechas del resumen son exactas; sin resumen leído, salen de los días habituales de la tarjeta.
+function fechaNota(card, campo, dia) {
+  if (M.fechasDe(card, ui.ym)?.[campo]) return ' <span class="tiny muted">(según el resumen)</span>';
+  return dia ? '' : ' <span class="tiny muted">(estimado)</span>';
+}
+const compararCard = (tarjeta, mes) => C.comparar({ movs: state.movs, consumos: state.consumos, tarjeta, mes, leido: leidoDe(tarjeta, mes) });
+const leidoDe = (tarjeta, mes) => state.leidos.find((l) => l.tarjeta === tarjeta && l.mes === mes);
+const pendTxt = (n) => (n ? `${n} para revisar` : 'Todo coincide');
+function botonComparar(card) {
+  if (!leidoDe(card.nombre, ui.ym)) return '';
+  const r = compararCard(card.nombre, ui.ym);
+  return `<a class="btn ${r.pendientes ? 'primary' : 'ghost'} block" href="#/comparar/${encodeURIComponent(card.id)}" style="margin-top:8px">Comparar con el resumen · ${pendTxt(r.pendientes)}</a>`;
+}
+function compararList() {
+  const ls = state.leidos.filter((l) => l.mes === ui.ym && cardOf(l.tarjeta));
+  if (!ls.length) return '';
+  return `<div class="section"><h2>Comparar con lo cargado</h2><span class="tiny muted">${M.ymLabel(ui.ym)}</span></div>
+    <div class="list" style="margin-bottom:18px">${ls.map((l) => {
+    const c = cardOf(l.tarjeta), r = compararCard(l.tarjeta, l.mes);
+    return `<a class="item" href="#/comparar/${encodeURIComponent(c.id)}"><span class="ic" style="background:color-mix(in srgb, ${esc(c.color || '#1565c0')} 22%, transparent)">${r.pendientes ? '🔎' : '✅'}</span>
+      <span class="main"><span class="t1">${esc(l.tarjeta)}</span><span class="t2">${r.ok.length} coinciden</span></span>
+      <span class="right"><span class="badge ${r.pendientes ? 'warn' : 'good'}">${pendTxt(r.pendientes)}</span></span></a>`;
+  }).join('')}</div>`;
+}
+const DIF_TXT = {
+  importe: (d, m) => `${m.frecuencia === 'Única' && m.cuotas > 1 ? 'Cuota' : 'Importe'}: ${money(d.app, m.moneda)} → ${money(d.resumen, m.moneda)}`,
+  cuotas: (d) => `Cuotas: ${d.app} → ${d.resumen}`,
+  primer: (d) => `1ª cuota en el resumen de ${M.ymLabel(d.app) || 'sin dato'} → ${M.ymLabel(d.resumen)}`,
+  fecha: (d) => `Fecha: ${d.app ? fechaVer(d.app) : 'sin dato'} → ${fechaVer(d.resumen)}`,
+  titular: (d) => `A nombre de: ${d.app} → ${d.resumen}`,
+  estado: (d) => `Está como «${d.app}» en la app, pero lo cobraron`,
+  cancelada: () => 'La suscripción figura cancelada, pero la cobraron',
+};
+const lineaTit = (l) => `${esc(l.comercio)} <span class="t1-fecha">${esc([l.fecha ? fechaVer(l.fecha) : '', l.cuotas > 1 ? `Cuota ${l.cuota} de ${l.cuotas}` : ''].filter(Boolean).join(' - '))}</span>`;
+const cmpRow = (tit, sub, importe, moneda, botones, adic) => `<div class="cmp-row"${adic ? ` style="border-left:3px solid ${esc(adicColor(adic))}"` : ''}>
+    <div class="cmp-top"><div class="cmp-main"><div class="cmp-t1">${tit}</div>${sub ? `<div class="cmp-t2">${sub}</div>` : ''}</div><b class="num">${money(importe, moneda)}</b></div>
+    ${botones ? `<div class="cmp-btns">${botones}</div>` : ''}</div>`;
+const adicDe = (t) => (t && t !== 'Titular' ? t : '');
+const movTxt = (m) => esc([m.comercio, m.detalle && m.detalle !== '?' ? m.detalle : ''].filter(Boolean).join(' · '));
+const btnC = (act, id, txt, cls = 'ghost') => `<button class="btn ${cls}" data-act="${act}" data-id="${esc(id)}">${txt}</button>`;
+
+function viewComparar(id) {
+  const card = state.cards.find((c) => c.id === id);
+  if (!card) return '<div class="empty">No encontré esa tarjeta.</div>';
+  const head = `<div class="page-title"><button class="back" onclick="history.back()" aria-label="Volver">${I.back}</button><h1>${esc(card.nombre)}</h1></div>`;
+  const le = leidoDe(card.nombre, ui.ym);
+  if (!le) return `${head}<div class="empty">Todavía no se leyó el resumen de ${esc(M.ymLabel(ui.ym, true))} de esta tarjeta.</div>`;
+  const r = compararCard(card.nombre, ui.ym);
+  const res = state.resumenes.find((x) => x.tarjeta === card.nombre && x.mes === ui.ym);
+  const corregibles = r.revisar.filter((x) => Object.keys(x.cambio).length);
+  const f = (iso) => (iso ? fechaVer(iso) : 'sin dato');
+  const sec = (tit, n, html, extra = '') => (n ? `<div class="section"><h2>${tit}</h2><span class="tiny muted">${n}</span>${extra}</div><div class="list">${html}</div>` : '');
+  const plegada = (tit, n, html) => (n ? `<details class="cmp-det"><summary>${tit} (${n})</summary><div class="list">${html}</div></details>` : '');
+  const pares = r.noVino.length > 0;
+  return `${head}
+    <div class="panel">
+      <p style="margin:0 0 8px"><b>Resumen de ${esc(M.ymLabel(ui.ym, true))}:</b> ${r.ok.length} coinciden, ${r.pendientes ? `${r.pendientes} para revisar` : 'no queda nada para revisar'}.</p>
+      ${/^ok/i.test(le.control) ? '' : `<div class="alert warn"><span class="ico">⚠️</span><div><b>La lectura puede estar incompleta</b><span class="small muted">${esc(le.control || 'No se pudo verificar que los consumos sumen el total del resumen.')}</span></div></div>`}
+      <dl class="kv-list">
+        <dt>Cierre</dt><dd>${f(le.cierre)}</dd><dt>Vencimiento</dt><dd>${f(le.vencimiento)}</dd>
+        <dt>Próximo cierre</dt><dd>${f(le.proxCierre)}</dd><dt>Próximo vencimiento</dt><dd>${f(le.proxVencimiento)}</dd>
+        <dt>Total del resumen</dt><dd class="num">${money(le.totalArs)}${le.totalUsd ? ` + ${money(le.totalUsd, 'USD')}` : ''}</dd>
+      </dl>
+      <div class="cmp-btns">
+        <button class="btn ghost" data-act="cmpFechas" data-id="${esc(card.id)}">Corregir fechas</button>
+        ${r.sinTildar.length ? `<button class="btn primary" data-act="cmpTildar" data-id="${esc(card.id)}">Tildar los ${r.sinTildar.length} que coinciden</button>` : ''}
+        ${!r.pendientes && !res?.conciliado ? `<button class="btn primary" data-act="cmpCerrar" data-id="${esc(card.id)}">Marcar resumen conciliado</button>` : ''}
+        ${res?.conciliado ? '<span class="badge good">✓ Resumen conciliado</span>' : ''}
+      </div>
+    </div>
+    ${sec('No da igual', r.revisar.length, r.revisar.map((x) => cmpRow(lineaTit(x.l), `${movTxt(x.m)}<br>${x.difs.map((d) => `<span class="cmp-dif">${esc(DIF_TXT[d.campo](d, x.m))}</span>`).join('<br>')}`, x.l.importe, x.l.moneda,
+    `${Object.keys(x.cambio).length ? btnC('cmpFix', x.l.id, 'Corregir', 'primary') : ''}${x.difs.some((d) => d.campo === 'estado') ? btnC('cmpActivar', x.l.id, 'Activar') : ''}${btnC('edit', x.m.id, 'Ver gasto')}${btnC('cmpDejar', x.l.id, 'Dejar así')}`, adicDe(x.l.titular))).join(''),
+    corregibles.length > 1 ? `<button class="link" data-act="cmpFixAll" data-id="${esc(card.id)}">Corregir las ${corregibles.length}</button>` : '')}
+    ${sec('Falta cargar', r.falta.length, r.falta.map(({ l, otra, iguales }) => cmpRow(lineaTit(l), otra ? `Está cargado en ${esc(otra.tarjeta)}: ${movTxt(otra)}` : iguales > 1 ? `<span class="cmp-dif">Hay ${iguales} cobros iguales el mismo día: fijate si está repetido</span>` : '', l.importe, l.moneda,
+    `${otra ? btnC('cmpMover', l.id, 'Pasar a esta tarjeta', 'primary') : btnC('cmpAdd', l.id, 'Agregar', 'primary')}${pares ? btnC('cmpVincular', l.id, 'Ya está cargado') : ''}${btnC('cmpIgnorar', l.id, 'Ignorar')}`, adicDe(l.titular))).join(''))}
+    ${sec('Cargado, pero no vino', r.noVino.length, r.noVino.map(({ m, otra, cambio }) => cmpRow(`${esc(m.comercio)} <span class="t1-fecha">${m.fecha ? fechaVer(m.fecha) : ''}</span>`,
+    `${esc(m.detalle && m.detalle !== '?' ? m.detalle : '')}${otra ? `<br><span class="cmp-dif">También está cargado en ${esc(otra.tarjeta)}</span>` : ''}${cambio ? `<br><span class="cmp-dif">Es posterior al cierre: la 1ª cuota va en el resumen de ${M.ymLabel(cambio.primerResumen)}</span>` : ''}`, m.frecuencia === 'Única' ? m.monto / m.cuotas : m.monto, m.moneda,
+    `${otra ? btnC('cmpQuitar', m.id, 'Quitar de esta tarjeta', 'danger') : ''}${cambio ? btnC('cmpPosterior', m.id, 'Corregir', 'primary') : ''}${btnC('edit', m.id, 'Ver gasto')}${btnC('cmpNoVinoOk', m.id, 'Está bien así')}`, adicDe(C.titularDe(m)))).join(''))}
+    ${r.pendientes ? '' : '<div class="empty">Todo lo del resumen está cargado y coincide.</div>'}
+    ${plegada('Coinciden', r.ok.length, r.ok.map(({ m }) => movItem(m, ui.ym, { noCard: true })).join(''))}
+    ${plegada('Terminaron en diciembre y quedaron en el Excel viejo', r.terminadas.length, r.terminadas.map(({ l }) => cmpRow(lineaTit(l), '', l.importe, l.moneda, '', adicDe(l.titular))).join(''))}
+    ${plegada('Impuestos y cargos', r.cargos.length, r.cargos.map((l) => cmpRow(esc(l.comercio), '', l.importe, l.moneda, '')).join(''))}
+    ${plegada('Ignorados', r.ignoradas.length, r.ignoradas.map(({ l }) => cmpRow(lineaTit(l), '', l.importe, l.moneda, btnC('cmpRestaurar', l.id, 'Volver a revisar'), adicDe(l.titular))).join(''))}`;
+}
+// Busca un consumo en la comparación del mes que se está viendo.
+function consumoDe(id) {
+  const l = state.consumos.find((c) => c.id === id);
+  if (!l) return {};
+  const r = compararCard(l.tarjeta, l.mes);
+  return { l, r, x: r.revisar.find((y) => y.l.id === id) || r.falta.find((y) => y.l.id === id) };
+}
+function accionComparar(act, id) {
+  const card = state.cards.find((c) => c.id === id);
+  if (act === 'cmpTildar') {
+    const r = compararCard(card.nombre, ui.ym);
+    store.conciliarMovs(r.sinTildar.map((x) => x.m.id)); toast(`${r.sinTildar.length} gastos tildados como conciliados`);
+  } else if (act === 'cmpCerrar') { store.saveResumen(card.nombre, ui.ym, { conciliado: true }); toast('Resumen marcado como conciliado'); }
+  else if (act === 'cmpFechas') openFechasForm(leidoDe(card.nombre, ui.ym));
+  else if (act === 'cmpFixAll') {
+    const xs = compararCard(card.nombre, ui.ym).revisar.filter((x) => Object.keys(x.cambio).length);
+    const prev = xs.map((x) => ({ ...x.m }));
+    if (!confirm(`¿Corregir ${xs.length} gastos con los datos del resumen?`)) return;
+    xs.forEach((x) => store.saveMov({ ...x.m, ...x.cambio }));
+    toast(`${xs.length} gastos corregidos`, { label: 'Deshacer', fn: () => prev.forEach((m) => store.saveMov(m)) }, 9000);
+  } else if (act === 'cmpQuitar') {
+    const m = state.movs.find((y) => y.id === id); if (!m) return;
+    const prev = { ...m }; store.deleteMov(id);
+    toast('Quitado de esta tarjeta', { label: 'Deshacer', fn: () => store.saveMov(prev) }, 9000);
+  } else if (act === 'cmpPosterior') {
+    const x = compararCard(state.movs.find((y) => y.id === id)?.tarjeta, ui.ym).noVino.find((y) => y.m.id === id); if (!x?.cambio) return;
+    const prev = { ...x.m }; store.saveMov({ ...x.m, ...x.cambio });
+    toast('Gasto corregido', { label: 'Deshacer', fn: () => store.saveMov(prev) }, 6000);
+  } else if (act === 'cmpNoVinoOk') {
+    const m = state.movs.find((y) => y.id === id); if (!m) return;
+    const cid = `nv-${m.id}-${ui.ym}`;
+    store.saveConsumo({ id: cid, tarjeta: m.tarjeta, mes: ui.ym, comercio: m.comercio, moneda: m.moneda, clase: 'Sin cobro', movimientoId: m.id }, { decision: 'Aceptado' });
+    toast('Listo, no lo marco más en este resumen', { label: 'Deshacer', fn: () => store.deleteConsumo(cid) });
+  } else {
+    const { l, r, x } = consumoDe(id); if (!l) return;
+    if (act === 'cmpRestaurar') { store.saveConsumo(l, { decision: '' }); return; }
+    if (!x) return;
+    if (act === 'cmpFix' || act === 'cmpActivar') {
+      const prev = { ...x.m };
+      store.saveMov({ ...x.m, ...(act === 'cmpFix' ? x.cambio : { estado: 'Activo' }) });
+      toast('Gasto corregido', { label: 'Deshacer', fn: () => store.saveMov(prev) }, 6000);
+    } else if (act === 'cmpDejar') { store.saveConsumo(l, { decision: 'Aceptado', movimientoId: x.m.id }); toast('Queda como está', { label: 'Deshacer', fn: () => store.saveConsumo(l, {}) }); }
+    else if (act === 'cmpIgnorar') { store.saveConsumo(l, { decision: 'Ignorado' }); toast('Ignorado', { label: 'Deshacer', fn: () => store.saveConsumo(l, {}) }); }
+    else if (act === 'cmpAdd') openMovForm(null, C.movDesde(l));
+    else if (act === 'cmpMover') { const prev = { ...x.otra }; store.saveMov({ ...x.otra, tarjeta: l.tarjeta }); toast('Pasado a esta tarjeta', { label: 'Deshacer', fn: () => store.saveMov(prev) }, 6000); }
+    else if (act === 'cmpVincular') openVincular(l, r.noVino.map((y) => y.m));
+  }
+}
+function openVincular(l, movs) {
+  const cands = movs.filter((m) => m.moneda === l.moneda);
+  openSheet(`<h3>¿Cuál es?</h3><p class="small muted">${esc(l.comercio)} · ${money(l.importe, l.moneda)}. Elegí el gasto cargado que corresponde.</p>
+    <div class="list">${cands.map((m) => `<button class="item" data-vinc="${esc(m.id)}"><span class="main"><span class="t1">${esc(m.comercio)}</span><span class="t2">${esc(m.detalle)}</span></span><span class="right"><b class="num">${money(m.frecuencia === 'Única' ? m.monto / m.cuotas : m.monto, m.moneda)}</b></span></button>`).join('') || '<div class="empty">No hay gastos sin usar en esta tarjeta y moneda.</div>'}</div>
+    <div class="actions"><button class="btn ghost" id="vCancel">Cancelar</button></div>`, (sh) => {
+    $('#vCancel', sh).addEventListener('click', () => closeSheet());
+    $$('[data-vinc]', sh).forEach((b) => b.addEventListener('click', () => { store.saveConsumo(l, { movimientoId: b.dataset.vinc, decision: '' }); closeSheet(); toast('Vinculado'); }));
+  });
+}
+function openFechasForm(le) {
+  if (!le) return;
+  const campo = (id, t, v) => `<div class="field"><label>${t}</label><input class="input" type="date" id="${id}" value="${esc(v)}"></div>`;
+  openSheet(`<h3>Fechas del resumen</h3>
+    <div class="row2">${campo('lC', 'Cierre', le.cierre)}${campo('lV', 'Vencimiento', le.vencimiento)}</div>
+    <div class="row2">${campo('lPC', 'Próximo cierre', le.proxCierre)}${campo('lPV', 'Próximo vencimiento', le.proxVencimiento)}</div>
+    <p class="tiny muted">Las compras nuevas usan el próximo cierre para saber en qué resumen entran. Las ya cargadas no cambian.</p>
+    <div class="actions"><button class="btn ghost" id="lNo">Cancelar</button><button class="btn primary" id="lOk">Guardar</button></div>`, (sh) => {
+    $('#lNo', sh).addEventListener('click', () => closeSheet());
+    $('#lOk', sh).addEventListener('click', () => {
+      const v = (x) => $(x, sh).value;
+      store.saveLeido({ ...le, cierre: v('#lC'), vencimiento: v('#lV'), proxCierre: v('#lPC'), proxVencimiento: v('#lPV') });
+      closeSheet(); toast('Fechas guardadas');
+    });
+  });
 }
 
 function viewReclamos() {
@@ -697,6 +854,8 @@ document.addEventListener('scroll', (e) => { const el = e.target; if (el.classLi
 // ---------- tooltips del gráfico ----------
 function afterRender() {
   $$('.item .t1, .item .t2').forEach(marcarFade);
+  // Las secciones plegadas de la comparación siguen abiertas al volver a dibujar.
+  $$('.cmp-det').forEach((d) => { const k = $('summary', d).textContent.replace(/ \(\d+\)$/, ''); d.open = !!ui.cmpAbierto[k]; d.addEventListener('toggle', () => { ui.cmpAbierto[k] = d.open; }); });
   $$('.colchart').forEach((box) => {
     let tip = null;
     box.addEventListener('mousemove', (e) => {
@@ -776,21 +935,22 @@ const TIPO_OPTS = [
 ];
 const tipoKey = (m) => m.frecuencia === 'Mensual' ? 'mensual' : m.frecuencia === 'Anual' ? 'anual' : (m.tipo === 'Reintegro' || m.tipo === 'Contracargo' || m.tipo === 'Saldo a favor') ? 'reintegro' : 'compra';
 
-function openMovForm(existing) {
+// base: datos iniciales de un gasto nuevo (por ejemplo, un consumo que falta y viene del resumen).
+function openMovForm(existing, base) {
   const cards = M.activeCards(state);
   const lastCard = localStorage.getItem('gtc.lastCard');
   const isNew = !existing;
-  const f = existing ? { ...existing } : {
+  const f = existing || base ? { ...(existing || base) } : {
     fecha: M.todayISO(), tarjeta: cards.find((c) => c.nombre === lastCard)?.nombre || cards[0]?.nombre || '',
     comercio: '', detalle: '', categoria: '', tipo: 'Compra', frecuencia: 'Única', moneda: 'ARS', monto: '', cuotas: 1,
     primerResumen: '', conciliado: false, estado: 'Activo', notas: '', adicional: '',
   };
   if (f.adicional === 'Titular') f.adicional = '';
-  let manualPrimer = !isNew;
+  let manualPrimer = !isNew || !!base;
   let manualCat = !isNew;
   let sug = store.comercioSugerencias();
   let editSug = false;
-  const montoStr = existing ? montoIn(Math.abs(existing.monto)) : '';
+  const montoStr = existing || base ? montoIn(Math.abs((existing || base).monto)) : '';
   const cuotaOpts = [1, 3, 6, 9, 12, 18, 24];
 
   openSheet(`
@@ -1483,6 +1643,7 @@ document.addEventListener('click', async (e) => {
     if (m) store.saveMov({ ...m, conciliado: !m.conciliado });
     return;
   }
+  if (act.startsWith('cmp')) { accionComparar(act, el.dataset.id); return; }
   if (act === 'ym') { irMes(Number(el.dataset.k)); render(); }
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');

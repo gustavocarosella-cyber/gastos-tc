@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.64';
+export const VERSION = '1.65';
 export const FECHA = '2026-12-27';
 export const NOVEDADES = [
+  'Resúmenes › Comparar con lo cargado: muestra qué coincide, qué falta y qué no da, y corrige o agrega con tu confirmación. El cierre y el vencimiento salen del resumen.',
   'Ficha de tarjeta: se ve la fecha de cierre. Movimientos: orden por fecha ascendente o descendente.',
   'Tarjetas que cierran y vencen en el mismo mes (Supervielle, Columbia, Cencosud): las compras nuevas van al resumen correcto. Los días se cambian en Tarjetas › Editar.',
   'Débitos: siempre «Fecha de inicio (primer cobro)»; en los viejos, «Previo a Dic 2026» también bajo el primer débito.',

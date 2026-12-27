@@ -16,6 +16,11 @@ export const ATAJO_COLS = ['comercio', 'tipo'];
 export const SUB_COLS = ['id', 'nombre', 'movimientoId', 'estado', 'frecuencia', 'moneda', 'monto', 'fecha', 'formaPago', 'via',
   'web', 'urlCancelar', 'cuenta', 'acceso', 'icono', 'precioAnterior', 'fechaCancelacion', 'vigenteHasta', 'notas', 'actualizado', 'ultimoResumen'];
 
+// Resúmenes leídos por Claude: uno por tarjeta y mes, y sus consumos. Claude escribe las filas; la app guarda las decisiones.
+export const LEIDO_COLS = ['tarjeta', 'mes', 'cierre', 'vencimiento', 'proxCierre', 'proxVencimiento', 'totalArs', 'totalUsd', 'archivo', 'control', 'leido'];
+export const CONS_COLS = ['id', 'tarjeta', 'mes', 'fecha', 'comercio', 'cuota', 'cuotas', 'moneda', 'importe', 'titular', 'comprobante',
+  'clase', 'movimientoId', 'decision', 'actualizado'];
+
 // Adicionales de una tarjeta, desde la columna Adicionales de Tarjetas ("Flor 9569, Nico" → ["Flor", "Nico"]).
 export const cardAdicNames = (card) => String(card?.adicionales || '').split(/[,;\n]/)
   .map((t) => t.trim().replace(/\s*\d{3,}$/, '').trim()).filter(Boolean);
@@ -56,8 +61,38 @@ export function currentResumen(today = new Date()) {
   return ymFromIndex(today.getDate() > 10 ? base + 1 : base);
 }
 
+// Fechas reales de cierre y vencimiento (AAAA-MM-DD) que trae cada resumen leído, propias y del próximo.
+let fechasReales = new Map(); // tarjeta → { 'AAAA-MM': { cierre, vencimiento } }
+export function setFechasReales(leidos) {
+  fechasReales = new Map();
+  const put = (tarjeta, ym, cierre, vencimiento, propio) => {
+    if (!ym || (!cierre && !vencimiento)) return;
+    if (!fechasReales.has(tarjeta)) fechasReales.set(tarjeta, {});
+    const t = fechasReales.get(tarjeta);
+    // Lo que dice el resumen del propio mes vale más que lo anunciado en el anterior.
+    if (t[ym]?.propio && !propio) return;
+    t[ym] = { cierre, vencimiento, propio };
+  };
+  for (const l of leidos) {
+    put(l.tarjeta, l.mes, l.cierre, l.vencimiento, true);
+    put(l.tarjeta, l.proxVencimiento.slice(0, 7), l.proxCierre, l.proxVencimiento, false);
+  }
+}
+export const fechasDe = (card, ym) => fechasReales.get(card?.nombre)?.[ym] || null;
+
 // Mes de vencimiento del primer resumen donde aparece una compra hecha en `fechaISO`.
 export function primerResumenPara(fechaISO, card) {
+  const est = primerResumenEstimado(fechaISO, card);
+  // Si se conocen los cierres reales, mandan sobre los días habituales.
+  const conocidos = Object.entries(fechasReales.get(card?.nombre) || {}).filter(([, f]) => f.cierre).sort(([a], [b]) => a.localeCompare(b));
+  if (!conocidos.length) return est;
+  const i = conocidos.findIndex(([, f]) => fechaISO <= f.cierre);
+  if (i < 0) { const sig = ymAdd(conocidos[conocidos.length - 1][0], 1); return ymIndex(est) < ymIndex(sig) ? sig : est; }
+  const ym = conocidos[i][0];
+  if (i > 0 && conocidos[i - 1][0] === ymAdd(ym, -1)) return ym;
+  return ymIndex(est) > ymIndex(ym) ? ym : est;
+}
+function primerResumenEstimado(fechaISO, card) {
   const [y, m, d] = fechaISO.split('-').map(Number);
   const cierre = Number(card?.diaCierre) || DEFAULT_CIERRE;
   let base = y * 12 + (m - 1);
@@ -143,6 +178,16 @@ export const resToRow = (r) => RES_COLS.map((k) => (k === 'conciliado' || k === 
 export function normRec(o) {
   return { ...o, id: String(o.id), fecha: serialToISO(o.fecha), monto: num(o.monto), reintegrado: num(o.reintegrado) };
 }
+export function normLeido(o) {
+  return { ...o, mes: normYM(o.mes), cierre: serialToISO(o.cierre), vencimiento: serialToISO(o.vencimiento), proxCierre: serialToISO(o.proxCierre),
+    proxVencimiento: serialToISO(o.proxVencimiento), totalArs: num(o.totalArs), totalUsd: num(o.totalUsd) };
+}
+export const leidoToRow = (l) => LEIDO_COLS.map((k) => l[k] ?? '');
+export function normCons(o) {
+  return { ...o, id: String(o.id), mes: normYM(o.mes), fecha: serialToISO(o.fecha), comercio: String(o.comercio), cuota: num(o.cuota) || 1, cuotas: num(o.cuotas) || 1,
+    moneda: o.moneda === 'USD' ? 'USD' : 'ARS', importe: num(o.importe), titular: o.titular || 'Titular', clase: o.clase || 'Consumo', movimientoId: String(o.movimientoId || '') };
+}
+export const consToRow = (c) => CONS_COLS.map((k) => c[k] ?? '');
 export const recToRow = (r) => REC_COLS.map((k) => k === 'fecha' ? (r.fecha ? isoToSerial(r.fecha) : '') : (r[k] ?? ''));
 
 // ---------- cálculo de cuotas ----------
@@ -314,9 +359,22 @@ export function porCategoria(state, ym) {
 
 // Fecha de vencimiento estimada de un resumen.
 export function fechaVto(card, ym) {
+  const real = fechasDe(card, ym)?.vencimiento;
+  if (real) { const [a, b, c] = real.split('-').map(Number); return new Date(a, b - 1, c); }
   const d = Number(card.diaVencimiento) || DEFAULT_VTO;
   const [y, m] = ym.split('-').map(Number);
   return new Date(y, m - 1, d);
+}
+// Fecha de cierre de un resumen: la real si se conoce; si no, la del día habitual.
+// Cierra en el mismo mes del vencimiento si el día de vencimiento es posterior al de cierre (Supervielle); si no, el mes anterior (Nación).
+export function fechaCierre(card, ym) {
+  const real = fechasDe(card, ym)?.cierre;
+  if (real) { const [a, b, c] = real.split('-').map(Number); return new Date(a, b - 1, c); }
+  const dc = Number(card.diaCierre) || DEFAULT_CIERRE, dv = Number(card.diaVencimiento) || DEFAULT_VTO;
+  const [y, m] = ym.split('-').map(Number);
+  const f = new Date(y, m - 1 - (dv > dc ? 0 : 1), 1);
+  f.setDate(Math.min(dc, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate()));
+  return f;
 }
 
 export function alertasUsd(state, ym, today = new Date()) {
@@ -326,7 +384,7 @@ export function alertasUsd(state, ym, today = new Date()) {
     if (r.pendientesUsd <= 0.004) continue;
     const vto = fechaVto(card, ym);
     const dias = Math.ceil((vto - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
-    out.push({ card, usd: r.pendientesUsd, vto, dias, estimado: !card.diaVencimiento });
+    out.push({ card, usd: r.pendientesUsd, vto, dias, estimado: !card.diaVencimiento && !fechasDe(card, ym)?.vencimiento });
   }
   return out.sort((a, b) => a.dias - b.dias);
 }
