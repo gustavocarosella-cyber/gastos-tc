@@ -267,15 +267,16 @@ function movItem(m, ym = ui.ym, opts = {}) {
     else if (p?.ym) sub = `${base} · próximo en resumen de ${M.ymLabel(p.ym)}`;
     else sub = base;
   }
-  else if (m.cuotas > 1) sub = (m.fecha ? `Compra ${fechaVer(m.fecha)} · ` : '') + (n >= 1 && n <= m.cuotas ? `Cuota ${n} de ${m.cuotas}` : n < 1 ? `Empieza ${M.ymLabel(m.primerResumen)}` : `Terminó ${M.ymLabel(M.ultimoResumen(m))}`);
-  else sub = m.fecha ? `Compra ${fechaVer(m.fecha)}` : 'Un pago';
+  else if (m.cuotas > 1) sub = (n >= 1 && n <= m.cuotas ? `Cuota ${n} de ${m.cuotas}` : n < 1 ? `Empieza ${M.ymLabel(m.primerResumen)}` : `Terminó ${M.ymLabel(M.ultimoResumen(m))}`);
+  else sub = m.detalle && m.detalle !== '?' ? '' : 'Un pago';
+  const fCompra = m.frecuencia === 'Única' && m.fecha ? ` <span class="t1-fecha">${fechaVer(m.fecha)}</span>` : '';
   const right = opts.total
     ? `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${m.cuotas > 1 ? `${m.cuotas} × ${money(m.monto / m.cuotas, m.moneda, true)}` : esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`
     : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
   return `<button class="item ${M.isActive(m) ? '' : 'inactive'}${adicAttr(m)}" data-act="edit" data-id="${esc(m.id)}">
     <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
-    <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${m.conciliado ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
-      <span class="t2">${esc(m.detalle && m.detalle !== '?' ? m.detalle + ' · ' : '')}${esc(sub)}</span></span>
+    <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${fCompra}${m.conciliado ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
+      <span class="t2">${esc([m.detalle && m.detalle !== '?' ? m.detalle : '', sub].filter(Boolean).join(' · '))}</span></span>
     <span class="right">${right}</span>
   </button>`;
 }
