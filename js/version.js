@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.60';
+export const VERSION = '1.61';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Débitos automáticos: fecha de inicio obligatoria al cargar uno nuevo; los viejos dicen «Inicio previo a Dic 2026». Se quitó el aviso.',
   'La app arranca en Dic 2026: no se puede ir a meses anteriores. Aviso cerrable en Débitos automáticos.',
   'Movimientos › Vigentes en el mes: al mirar un mes pasado ya no aparecen gastos que empiezan después.',
   'La app abre en el resumen del mes siguiente desde el día 20 (configurable en Más).',

@@ -402,7 +402,7 @@ function viewMovimientos() {
       <label class="conc-toggle"><input type="checkbox" data-act="concMode" ${ui.concMode ? 'checked' : ''}><span>Conciliar</span></label>
     </div>
     <div class="list">
-      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() || localStorage.getItem('gtc.debNota') ? '' : `<div class="deb-nota"><span>Los débitos automáticos aparecen en todos los meses, porque la planilla no tiene la fecha en que empezó cada uno.</span><button type="button" data-act="debNota" aria-label="Cerrar aviso">×</button></div>`}${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
+      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
       ${[...groups.entries()].map(([k, ms]) => `<div class="group-h"><span>${k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true)}</span><span>${ms.length}</span></div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
       ${list.length ? '' : '<div class="empty"><span class="e-ico">🔍</span>No hay movimientos con estos filtros.</div>'}
     </div>`;
@@ -800,7 +800,8 @@ function openMovForm(existing) {
     <div class="field" id="fCuotasWrap"><label>Cuotas</label><div class="chip-row" id="fCuotas">${cuotaOpts.map((n) => `<button type="button" class="chip ${Number(f.cuotas) === n ? 'on' : ''}" data-v="${n}">${n === 1 ? '1 pago' : n}</button>`).join('')}
       <input class="input" id="fCuotasOtro" inputmode="numeric" placeholder="Otra" style="width:80px;padding:7px 10px" value="${cuotaOpts.includes(Number(f.cuotas)) ? '' : esc(f.cuotas)}"></div></div>
     <div class="row2">
-      <div class="field"><label>Fecha</label><input class="input" type="date" id="fFecha" value="${esc(f.fecha)}"></div>
+      <div class="field"><label id="fFechaLbl">Fecha</label><input class="input" type="date" id="fFecha" value="${esc(f.fecha)}">
+        ${!isNew && existing?.origen === 'Migración' ? '<span class="tiny muted" id="fInicioPrev" hidden>Inicio previo a Dic 2026</span>' : ''}</div>
       <div class="field"><label id="fPrimerLbl">Resumen de la 1ª cuota</label><input class="input" type="month" id="fPrimer" value="${esc(f.primerResumen)}"></div>
     </div>
     <details class="more" ${isNew ? '' : 'open'}><summary>Más datos</summary>
@@ -828,6 +829,10 @@ function openMovForm(existing) {
       const tk = $('#fTipo .on', sh)?.dataset.v || 'compra';
       $('#fCuotasWrap', sh).classList.toggle('hidden', tk === 'mensual' || tk === 'anual');
       $('#fPrimerLbl', sh).textContent = tk === 'compra' || tk === 'reintegro' ? 'Resumen de la 1ª cuota' : 'Primer débito (resumen)';
+      // Débitos: la fecha es la de inicio (primer cobro). En los que vinieron del Excel no se sabe: leyenda.
+      const deb = tk === 'mensual' || tk === 'anual', viejo = !!$('#fInicioPrev', sh);
+      $('#fFechaLbl', sh).textContent = !deb ? 'Fecha' : viejo ? 'Fecha de cobro' : 'Fecha de inicio (primer cobro)';
+      if (viejo) $('#fInicioPrev', sh).hidden = !deb;
       const card = cardOf(f.tarjeta);
       if (!manualPrimer && f.fecha) $('#fPrimer', sh).value = M.primerResumenPara(f.fecha, card);
       const v = parseMonto(monto.value), n = Number(f.cuotas) || 1;
@@ -986,6 +991,8 @@ function openMovForm(existing) {
       let v = parseMonto(monto.value);
       if (isNaN(v) || v === 0) { monto.focus(); toast('Ingresá el monto'); return null; }
       if (!f.tarjeta) { toast('Elegí una tarjeta'); return null; }
+      const tkS = $('#fTipo .on', sh)?.dataset.v;
+      if (isNew && (tkS === 'mensual' || tkS === 'anual') && !$('#fFecha', sh).value) { $('#fFecha', sh).focus(); toast('Poné la fecha de inicio del débito (el primer cobro)'); return null; }
       const tipo = $('#fTipoExt', sh).value;
       if ((tipo === 'Reintegro' || tipo === 'Contracargo' || tipo === 'Saldo a favor') && v > 0) v = -v;
       if (!(tipo === 'Reintegro' || tipo === 'Contracargo' || tipo === 'Saldo a favor')) v = Math.abs(v);
@@ -1458,7 +1465,6 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
-  if (act === 'debNota') { localStorage.setItem('gtc.debNota', '1'); render(); return; }
   if (act === 'concMode') { ui.concMode = el.checked; localStorage.setItem('gtc.concMode', el.checked ? '1' : '0'); render(); return; }
   if (act === 'concMov') {
     e.preventDefault(); e.stopPropagation();

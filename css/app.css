@@ -468,3 +468,5 @@ html.sheet-open { overflow: hidden; overscroll-behavior: none; }
 .deb-nota span { flex: 1; }
 .deb-nota button { background: none; border: 0; font-size: 18px; line-height: 1; color: var(--text-secondary); cursor: pointer; padding: 0 4px; }
 .month-switch button.tope { opacity: .35; }
+#fInicioPrev { display: block; margin-top: 4px; font-size: 11px; }
+#fInicioPrev[hidden] { display: none; }

@@ -175,7 +175,8 @@ export function visibleEn(m, ym, actual) {
   if (m.estado === 'Baja') return false;
   // Solo compras: en los débitos automáticos el "primer resumen" de la planilla es el de la migración
   // (o el próximo cobro anual), no cuándo empezaron.
-  if (actual && m.frecuencia === 'Única' && ymIndex(ym) < ymIndex(actual) && m.primerResumen && ymIndex(ym) < ymIndex(m.primerResumen)) return false;
+  // Los débitos cargados desde la app (con fecha de inicio obligatoria) también se filtran.
+  if (actual && (m.frecuencia === 'Única' || (m.origen === 'App' && m.fecha)) && ymIndex(ym) < ymIndex(actual) && m.primerResumen && ymIndex(ym) < ymIndex(m.primerResumen)) return false;
   if (m.hasta && m.frecuencia !== 'Única' && ymIndex(ym) > ymIndex(m.hasta)) return false;
   if (m.frecuencia === 'Única') return cuotaN(m, ym) <= m.cuotas;
   return true;
