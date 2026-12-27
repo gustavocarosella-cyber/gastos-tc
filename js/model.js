@@ -218,6 +218,8 @@ export function seCobraEn(m, ym) {
   if (cuotaDelMes(m, ym)) return true;
   return !!m.monto && isActive(m) && m.frecuencia === 'Mensual' && m.origen === 'Migración' && !(m.hasta && ymIndex(ym) > ymIndex(m.hasta));
 }
+// Importe que suma en el resumen `ym`. Los débitos mensuales que vinieron del Excel también cuentan antes de su primer resumen.
+export const importeMes = (m, ym) => cuotaDelMes(m, ym) || (seCobraEn(m, ym) ? m.monto : 0);
 export function cuotasRestantes(m, ym) {
   if (m.frecuencia !== 'Única') return null;
   const n = cuotaN(m, ym);
@@ -301,13 +303,17 @@ export function cotizacion(cots, nombre) {
 }
 
 // ---------- resumen de una tarjeta en un mes ----------
+// Resumen ya leído y verificado: sus totales son los reales y valen más que la suma de lo cargado.
+export const leidoOk = (state, cardName, ym) => (state.leidos || []).find((l) => l.tarjeta === cardName && l.mes === ym && /^ok/i.test(l.control)) || null;
+
+// ars y usd son los del resumen si ya se leyó (pueden ser negativos: saldo a favor); si no, la suma de lo cargado (cargadoArs y cargadoUsd).
 export function resumenTarjeta(state, cardName, ym) {
   const items = state.movs.filter((m) => m.tarjeta === cardName && visibleEn(m, ym));
-  let ars = 0, usd = 0, deudaArs = 0, deudaUsd = 0;
+  let cargadoArs = 0, cargadoUsd = 0, deudaArs = 0, deudaUsd = 0;
   const lines = items.map((m) => {
-    const cuota = cuotaDelMes(m, ym);
+    const cuota = importeMes(m, ym);
     const rest = saldoRestante(m, ym);
-    if (m.moneda === 'USD') { usd += cuota; deudaUsd += rest; } else { ars += cuota; deudaArs += rest; }
+    if (m.moneda === 'USD') { cargadoUsd += cuota; deudaUsd += rest; } else { cargadoArs += cuota; deudaArs += rest; }
     return { m, cuota, n: cuotaN(m, ym), restantes: cuotasRestantes(m, ym), rest };
   }).sort((a, b) => {
     const ua = a.m.frecuencia === 'Única', ub = b.m.frecuencia === 'Única';
@@ -315,43 +321,54 @@ export function resumenTarjeta(state, cardName, ym) {
     return (a.m.fecha || '').localeCompare(b.m.fecha || '');
   });
   const res = state.resumenes.find((r) => r.tarjeta === cardName && r.mes === ym) || null;
+  const leido = leidoOk(state, cardName, ym);
+  const ars = leido ? leido.totalArs : cargadoArs, usd = leido ? leido.totalUsd : cargadoUsd;
+  // Un saldo a favor del resumen no baja lo que hay que pagar en las otras tarjetas.
+  const pagarArs = leido ? Math.max(0, ars) : ars, pagarUsd = leido ? Math.max(0, usd) : usd;
   const oficial = cotizacion(state.cots, 'Oficial');
-  let usdEnPesos = usd * oficial, sobrecosto = 0;
+  let usdEnPesos = pagarUsd * oficial, sobrecosto = 0;
   if (res?.pesificado && usd > 0) {
     const real = res.montoReal || usd * (res.cotizacion || cotizacion(state.cots, 'Tarjeta'));
     sobrecosto = real - usd * oficial;
     usdEnPesos = real;
   }
-  return { lines, ars, usd, deudaArs, deudaUsd, res, usdEnPesos, sobrecosto, totalPesos: ars + usdEnPesos,
-    pendientesUsd: res?.pesificado ? 0 : usd };
+  return { lines, leido, ars, usd, cargadoArs, cargadoUsd, pagarArs, pagarUsd, deudaArs, deudaUsd, res, usdEnPesos, sobrecosto,
+    totalPesos: pagarArs + usdEnPesos, pendientesUsd: res?.pesificado ? 0 : pagarUsd };
 }
 
 export function resumenGeneral(state, ym) {
   const cards = activeCards(state);
   const porTarjeta = cards.map((c) => ({ card: c, ...resumenTarjeta(state, c.nombre, ym) }));
   const tot = porTarjeta.reduce((a, r) => ({
-    ars: a.ars + r.ars, usd: a.usd + r.pendientesUsd, pesos: a.pesos + r.totalPesos,
+    ars: a.ars + r.pagarArs, usd: a.usd + r.pendientesUsd, pesos: a.pesos + r.totalPesos,
     deudaArs: a.deudaArs + r.deudaArs, deudaUsd: a.deudaUsd + r.deudaUsd, sobrecosto: a.sobrecosto + r.sobrecosto,
   }), { ars: 0, usd: 0, pesos: 0, deudaArs: 0, deudaUsd: 0, sobrecosto: 0 });
-  return { porTarjeta, ...tot };
+  // De dónde sale el total: tarjetas con el resumen leído y tarjetas con gastos que todavía son un cálculo.
+  return { porTarjeta, ...tot, leidas: porTarjeta.filter((r) => r.leido).length, calculadas: porTarjeta.filter((r) => !r.leido && (r.ars || r.usd)).length };
 }
 
 export const activeCards = (state) => state.cards.filter((c) => c.activa).sort((a, b) => a.orden - b.orden);
 
-// Total comprometido (en pesos, USD al oficial) para los próximos n meses.
+// Total por mes (en pesos, USD al oficial) para los próximos n meses: el real de los resúmenes leídos y, en lo demás, lo comprometido.
 export function proyeccion(state, desde, n = 12) {
   const oficial = cotizacion(state.cots, 'Oficial');
   const out = [];
   for (let k = 0; k < n; k++) {
     const ym = ymAdd(desde, k);
-    let ars = 0, usd = 0, cuotas = 0;
+    let ars = 0, usd = 0, extra = 0, cuotas = 0;
+    const leidas = new Set();
+    for (const c of activeCards(state)) {
+      if (!leidoOk(state, c.nombre, ym)) continue;
+      const r = resumenTarjeta(state, c.nombre, ym);
+      leidas.add(c.nombre); ars += r.pagarArs; usd += r.pagarUsd; extra += r.sobrecosto;
+    }
     for (const m of state.movs) {
-      const q = cuotaDelMes(m, ym);
+      const q = leidas.has(m.tarjeta) ? 0 : importeMes(m, ym);
       if (!q) continue;
       if (m.moneda === 'USD') usd += q; else ars += q;
       if (m.frecuencia === 'Única') cuotas += m.moneda === 'USD' ? q * oficial : q;
     }
-    out.push({ ym, ars, usd, pesos: ars + usd * oficial, cuotas });
+    out.push({ ym, ars, usd, pesos: ars + usd * oficial + extra, cuotas, leidas: leidas.size });
   }
   return out;
 }
@@ -360,7 +377,7 @@ export function porCategoria(state, ym) {
   const oficial = cotizacion(state.cots, 'Oficial');
   const map = new Map();
   for (const m of state.movs) {
-    const q = cuotaDelMes(m, ym);
+    const q = importeMes(m, ym);
     if (!q) continue;
     const v = m.moneda === 'USD' ? q * oficial : q;
     const k = m.categoria || 'Otros';

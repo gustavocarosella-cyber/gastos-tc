@@ -177,6 +177,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)
 :root[data-theme="light"] .hero { background: radial-gradient(120% 140% at 0% 0%, #3b82f6 0%, #2547a8 55%, #1e3a8a 100%); }
 .hero .eyebrow { font-size: 13px; opacity: .8; font-weight: 600; letter-spacing: .02em; }
 .hero .big { font-size: clamp(32px, 8vw, 46px); font-weight: 750; letter-spacing: -.02em; margin: 2px 0 12px; }
+.hero .fuente { font-size: 13px; opacity: .85; margin: -8px 0 12px; }
 .hero .row { display: flex; flex-wrap: wrap; gap: 10px 26px; }
 .hero .kv span { display: block; font-size: 12.5px; opacity: .75; }
 .hero .kv b { font-size: 17px; font-weight: 680; }
@@ -198,6 +199,7 @@ main { padding: 16px 16px calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)
 .ccard .chipimg { width: 34px; height: 25px; border-radius: 6px; margin-top: 10px; background: linear-gradient(135deg, #e9d48a, #b79a45); opacity: .9; position: relative; z-index: 1; }
 .ccard .amt { margin-top: auto; position: relative; z-index: 1; }
 .ccard .amt b { font-size: 21px; font-weight: 750; display: block; letter-spacing: -.01em; }
+.ccard .amt small { display: block; font-size: 11.5px; opacity: .85; }
 .ccard .amt span { font-size: 12.5px; opacity: .85; }
 .ccard .digits { position: absolute; right: 18px; bottom: 16px; font-size: 13px; letter-spacing: .14em; opacity: .85; z-index: 1; }
 .ccard .flag { position: absolute; right: 14px; top: 40px; z-index: 1; }
@@ -319,6 +321,7 @@ details.more summary::-webkit-details-marker { display: none; }
 .welcome ol li { margin-bottom: 6px; }
 .kv-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
 .kv-list dt { color: var(--text-secondary); }
+.kv-list dd.kv-nota.kv-nota { grid-column: 1 / -1; text-align: left; font-weight: 400; font-size: 12.5px; color: var(--text-secondary); }
 .kv-list dd { margin: 0; text-align: right; font-weight: 600; }
 .page-title { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; }
 .page-title h1 { font-size: 24px; margin: 0; letter-spacing: -.02em; }

@@ -169,12 +169,21 @@ function viewWelcome() {
   </div>`;
 }
 
+// De dónde sale el total a pagar: resúmenes leídos, gastos cargados o una mezcla.
+function fuenteTotal(g) {
+  const t = (n) => `${n} tarjeta${n === 1 ? '' : 's'}`;
+  if (!g.leidas) return 'Calculado con los gastos cargados';
+  return `✓ Total real del resumen en ${t(g.leidas)}${g.calculadas ? ` · calculado en ${t(g.calculadas)}` : ''}`;
+}
+const usdTxt = (v) => (v < 0 ? `${money(-v, 'USD')} a favor` : money(v, 'USD'));
+
 function heroBlock(g) {
   const oficial = M.cotizacion(state.cots, 'Oficial');
   return `<section class="hero">
     <div class="glow"></div>
     <div class="eyebrow">A PAGAR · VENCIMIENTO ${M.ymLabel(ui.ym, true).toUpperCase()}</div>
     <div class="big num">${money(g.pesos)}</div>
+    <div class="fuente">${fuenteTotal(g)}</div>
     <div class="row">
       <div class="kv"><span>En pesos</span><b class="num">${money(g.ars)}</b></div>
       <div class="kv"><span>En dólares</span><b class="num">${money(g.usd, 'USD')}</b></div>
@@ -210,7 +219,7 @@ function ccard(card, r, opts = {}) {
     <div class="chipimg"></div>
     ${conc ? '<span class="flag badge good" style="background:rgba(255,255,255,.18);color:#fff">✓ Conciliado</span>' : ''}
     <div class="amt">
-      ${r ? `<b class="num">${money(r.ars)}</b><span class="num">${r.usd ? money(r.usd, 'USD') + (r.res?.pesificado ? ' · pesificado' : '') : 'Sin USD'}</span>` : ''}
+      ${r ? `<small>${r.leido ? '✓ Según el resumen' : 'Calculado'}</small><b class="num">${money(r.ars)}</b><span class="num">${r.usd ? usdTxt(r.usd) + (r.res?.pesificado ? ' · pesificado' : '') : 'Sin USD'}</span>` : ''}
     </div>
     <div class="digits">•••• ${esc(card.last4)}</div>
   </a>`;
@@ -222,7 +231,7 @@ function viewInicio() {
   const cats = M.porCategoria(state, ui.ym);
   const proj = M.proyeccion(state, ui.ym, 12);
   const terminan = state.movs.filter((m) => M.isActive(m) && m.frecuencia === 'Única' && m.cuotas > 1 && M.ultimoResumen(m) === ui.ym);
-  const conMov = g.porTarjeta.filter((r) => r.lines.length).sort((a, b) => b.totalPesos - a.totalPesos);
+  const conMov = g.porTarjeta.filter((r) => r.lines.length || r.ars || r.usd).sort((a, b) => b.totalPesos - a.totalPesos);
   const recientes = [...state.movs].sort((a, b) => (b.actualizado || '').localeCompare(a.actualizado || '')).slice(0, 6);
   return `
     ${alerts.map((a) => `<div class="alert warn"><span class="ico">💵</span><div><b>Tenés ${money(a.usd, 'USD')} en la ${esc(a.card.nombre)}</b>
@@ -232,8 +241,8 @@ function viewInicio() {
     <div class="section"><h2>Tarjetas</h2><button class="link" onclick="location.hash='#/tarjetas'">Ver todas</button></div>
     <div class="cards-strip">${conMov.length ? conMov.map((r) => ccard(r.card, r)).join('') : '<div class="empty">No hay consumos para este resumen.</div>'}</div>
     <div class="grid-2">
-      <div class="panel"><div class="section" style="margin-top:0"><h2>En qué se va</h2></div>${catBars(cats)}</div>
-      <div class="panel"><div class="section" style="margin-top:0"><h2>Próximos 12 meses</h2><span class="tiny muted">USD al oficial</span></div>${colChart(proj)}</div>
+      <div class="panel"><div class="section" style="margin-top:0"><h2>En qué se va</h2>${g.leidas ? '<span class="tiny muted">Solo gastos cargados</span>' : ''}</div>${catBars(cats)}</div>
+      <div class="panel"><div class="section" style="margin-top:0"><h2>Próximos 12 meses</h2><span class="tiny muted">USD al oficial${proj[0].leidas ? ` · ${M.ymLabel(ui.ym).slice(0, 3)} según resúmenes` : ''}</span></div>${colChart(proj)}</div>
     </div>
     ${terminan.length ? `<div class="section"><h2>Terminan este mes</h2><span class="tiny muted">${terminan.length} compras pagan su última cuota</span></div>
       <div class="list">${terminan.slice(0, ui.showTable.term ? 999 : 5).map((m) => movItem(m)).join('')}</div>
@@ -332,6 +341,17 @@ function viewTarjetas() {
     ${inactivas.length ? `<div class="section"><h2>Inactivas</h2></div><div class="cards-grid">${inactivas.map((c) => ccard(c, null)).join('')}</div>` : ''}`;
 }
 
+// Con el resumen leído, la lista de abajo puede no sumar lo mismo que el total: se muestra cuánto y por qué.
+function difCargado(r) {
+  if (!r.leido) return '';
+  const dA = r.ars - r.cargadoArs, dU = r.usd - r.cargadoUsd;
+  if (Math.abs(dA) <= 1 && Math.abs(dU) <= 0.02) return '';
+  const par = (a, u) => [Math.abs(a) > 0.004 || !u ? money(a, 'ARS', true) : '', Math.abs(u) > 0.004 ? money(u, 'USD') : ''].filter(Boolean).join('<br>');
+  return `<dt>Gastos cargados abajo</dt><dd class="num">${par(r.cargadoArs, r.cargadoUsd)}</dd>
+          <dt>Diferencia</dt><dd class="num">${par(dA, dU)}</dd>
+          <dd class="kv-nota">El total es el del resumen del banco. La diferencia suele ser por compras sin cargar, impuestos, intereses o importes que cambiaron.</dd>`;
+}
+
 function viewTarjeta(id) {
   const card = state.cards.find((c) => c.id === id);
   if (!card) return '<div class="empty">No encontré esa tarjeta.</div>';
@@ -347,13 +367,14 @@ function viewTarjeta(id) {
       <div>${ccard(card, r, { big: true })}</div>
       <div class="panel">
         <dl class="kv-list">
-          <dt>Resumen</dt><dd>${M.ymLabel(ui.ym, true)}</dd>
+          <dt>Resumen</dt><dd>${M.ymLabel(ui.ym, true)} <span class="badge ${r.leido ? 'good' : ''}">${r.leido ? '✓ Leído' : 'Calculado'}</span></dd>
           <dt>Cierre</dt><dd>${M.fechaCierre(card, ui.ym).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${fechaNota(card, 'cierre', card.diaCierre)}</dd>
           <dt>Vencimiento</dt><dd>${vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${fechaNota(card, 'vencimiento', card.diaVencimiento)}</dd>
           <dt>En pesos</dt><dd class="num">${money(r.ars, 'ARS', true)}</dd>
-          <dt>En dólares</dt><dd class="num">${money(r.usd, 'USD')}${r.res?.pesificado ? ' <span class="badge warn">Pesificado</span>' : ''}</dd>
+          <dt>En dólares</dt><dd class="num">${usdTxt(r.usd)}${r.res?.pesificado ? ' <span class="badge warn">Pesificado</span>' : ''}</dd>
           ${r.res?.pesificado ? `<dt>Pagado en pesos</dt><dd class="num">${money(r.usdEnPesos, 'ARS', true)}</dd><dt>Sobrecosto vs. oficial</dt><dd class="num" style="color:var(--critical)">${money(r.sobrecosto, 'ARS', true)}</dd>` : ''}
           <dt>Total en pesos</dt><dd class="num">${money(r.totalPesos, 'ARS', true)}</dd>
+          ${difCargado(r)}
           <dt>Deuda futura</dt><dd class="num">${money(r.deudaArs)}${r.deudaUsd ? ' + ' + money(r.deudaUsd, 'USD') : ''}</dd>
         </dl>
         <label class="switch"><span><b>Resumen conciliado</b><br><span class="small muted">Lo controlaste contra el resumen del banco</span></span>
