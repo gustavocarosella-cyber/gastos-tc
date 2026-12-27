@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.57';
+export const VERSION = '1.58';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'La app abre en el resumen del mes siguiente desde el día 20 (configurable en Más).',
   'Movimientos: filtro «Falta conciliar» e interruptor «Conciliar» para tildar cada gasto sin abrirlo.',
   'La renovación de la sesión de Google ya no aparece al abrir un gasto: se hace al cambiar de pestaña, guardar o sincronizar, como mucho una vez por hora.',
   'Movimientos: en las compras en cuotas se ve grande la cuota («6 x $ 5.207,33») y abajo el TOTAL.',

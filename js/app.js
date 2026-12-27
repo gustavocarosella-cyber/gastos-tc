@@ -9,8 +9,14 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Día desde el cual la app abre en el resumen del mes siguiente (por defecto 20, se cambia en Más).
+const corteDia = () => Math.min(28, Math.max(1, Number(localStorage.getItem('gtc.corteDia')) || 20));
+function mesInicial(hoy = new Date()) {
+  const base = hoy.getFullYear() * 12 + hoy.getMonth() + (hoy.getDate() >= corteDia() ? 1 : 0);
+  return `${Math.floor(base / 12)}-${String(base % 12 + 1).padStart(2, '0')}`;
+}
 const ui = {
-  ym: M.currentResumen(),
+  ym: mesInicial(),
   upd: { checking: false, remote: null, error: false, at: 0 },
   movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '', conc: '' },
   concMode: localStorage.getItem('gtc.concMode') === '1',
@@ -555,6 +561,11 @@ function viewMas() {
         <div class="section" style="margin-top:0"><h2>Tema</h2></div>
         <div class="seg full">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, t]) => `<button type="button" data-act="setTheme" data-v="${k}" class="${themePref() === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <p class="small muted" style="margin-top:8px">Automático sigue el modo claro u oscuro de Windows o Android.</p>
+        <div class="section"><h2>Mes que se abre</h2></div>
+        <div class="corte-row"><span class="small">A partir del día</span>
+          <input class="input" type="number" min="1" max="28" id="corteDia" value="${corteDia()}" inputmode="numeric">
+          <span class="small">la app abre en el resumen del mes siguiente.</span></div>
+        <p class="tiny muted">Ponelo después del último vencimiento del mes (hoy: ${M.ymLabel(mesInicial())}).</p>
         <div class="section"><h2>Avisos</h2></div>
         <p class="small muted">La app te avisa al abrirla si tenés saldo en dólares cerca del vencimiento. Cargá el día de vencimiento de cada tarjeta para que la fecha sea exacta.</p>
         <button class="btn ghost" data-act="notif">${'Notification' in window && Notification.permission === 'granted' ? 'Notificaciones activadas ✓' : 'Activar notificaciones'}</button>
@@ -1540,6 +1551,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { ui.ym = M.ymAdd(ui.ym, 1); render(); }
 });
 window.addEventListener('hashchange', render);
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'corteDia') return;
+  const n = Math.round(Number(e.target.value));
+  if (!(n >= 1 && n <= 28)) { toast('Poné un día entre 1 y 28'); e.target.value = corteDia(); return; }
+  localStorage.setItem('gtc.corteDia', String(n));
+  ui.ym = mesInicial(); render();
+  toast(`Listo: desde el día ${n} abre en el mes siguiente`);
+});
 // Al salir de un campo de importe, se muestra con miles y 2 decimales (45.779,10).
 document.addEventListener('focusout', (e) => {
   const el = e.target;
@@ -1565,7 +1584,7 @@ function notifyUsd() {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const key = `gtc.notif.${M.todayISO()}`;
   if (localStorage.getItem(key)) return;
-  const al = M.alertasUsd(state, M.currentResumen()).filter((a) => a.dias >= 0 && a.dias <= 5);
+  const al = M.alertasUsd(state, mesInicial()).filter((a) => a.dias >= 0 && a.dias <= 5);
   if (!al.length) return;
   const body = al.map((a) => `${money(a.usd, 'USD')} en ${a.card.nombre}, vence el ${a.vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })}`).join('\n');
   navigator.serviceWorker?.ready.then((reg) => reg.showNotification('Saldo en dólares por vencer', { body, icon: 'icons/icon-192.png', tag: 'usd' }))

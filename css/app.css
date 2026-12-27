@@ -462,3 +462,5 @@ html.sheet-open { overflow: hidden; overscroll-behavior: none; }
 .conc-toggle input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .conc-toggle input:checked { background: #1f9d55; }
 .conc-toggle input:checked::after { transform: translateX(16px); }
+.corte-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.corte-row .input { width: 72px; text-align: center; padding: 8px; }
