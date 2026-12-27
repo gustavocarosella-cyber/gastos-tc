@@ -86,6 +86,7 @@ const ROUTES = [
 ];
 
 function renderChrome() {
+  requestAnimationFrame(() => { const tb = $('#topbar'); if (tb) document.documentElement.style.setProperty('--tb-h', `${tb.offsetHeight}px`); });
   const route = location.hash || '#/';
   $('#nav').innerHTML = ROUTES.map(([h, t, ic]) => {
     const active = h === '#/' ? route === '#/' : route.startsWith(h) || (h === '#/tarjetas' && route.startsWith('#/tarjeta/')) || (h === '#/resumenes' && route.startsWith('#/comparar/'));
@@ -117,6 +118,7 @@ function renderChrome() {
 
 function render() {
   renderChrome();
+  if (state.pisados) { const n = state.pisados; state.pisados = 0; setTimeout(() => toast(`${n} cambio${n === 1 ? '' : 's'} viejo${n === 1 ? '' : 's'} de este dispositivo no se subi${n === 1 ? 'ó' : 'eron'}: en la planilla había una versión más nueva.`, null, 7000), 0); }
   const view = $('#view');
   if (!store.isConfigured()) { view.innerHTML = viewWelcome(); return; }
   const r = location.hash || '#/';
@@ -139,7 +141,13 @@ function render() {
 
 function statusBanners() {
   const out = [];
-  if (state.needsLogin && !state.demo) out.push(`<div class="alert info"><span class="ico">🔐</span><div><b>${store.pendingCount() ? `${store.pendingCount()} cambio(s) sin subir a la planilla` : 'Conectá tu cuenta de Google'}</b><span class="small muted">${store.pendingCount() ? 'Venció la sesión de Google. Tocá Conectar y se suben solos.' : 'Para ver y guardar los datos de la planilla.'}</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
+  if (state.needsLogin && !state.demo) {
+    const pend = store.pendingCount();
+    // Con cambios sin subir: cartel naranja que queda fijo arriba aunque bajes por la lista.
+    out.push(pend
+      ? `<div class="alert warn pend-sticky"><span class="ico">⬆️</span><div><b>${pend} cambio${pend === 1 ? '' : 's'} sin subir a la planilla</b><span class="small muted">Están guardados en este dispositivo. Tocá Conectar para subirlos.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`
+      : `<div class="alert info"><span class="ico">🔐</span><div><b>Conectá tu cuenta de Google</b><span class="small muted">Podés cargar igual: lo que guardes queda en este dispositivo y se sube a la planilla al conectar.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
+  }
   if (state.error) out.push(`<div class="alert crit"><span class="ico">⚠️</span><div><b>No se pudo sincronizar</b><span class="small muted">${esc(state.error)}</span></div>${state.errorKind === 'access' ? '<button class="btn primary act" data-act="switchAccount">Cambiar cuenta</button>' : '<button class="btn ghost act" data-act="sync">Reintentar</button>'}</div>`);
   if (state.demo) out.push(`<div class="alert info"><span class="ico">🧪</span><div><b>Estás viendo datos de ejemplo</b><span class="small muted">Nada de esto se guarda. Para usar tu planilla, entrá en Más › Cuenta y planilla.</span></div></div>`);
   return out.join('');
@@ -1241,7 +1249,7 @@ function openMovForm(existing, base) {
         toast('Guardado');
       } else {
         closeSheet();
-        if (!state.demo && (state.needsLogin || !navigator.onLine)) toast('Guardado en el celular · falta subirlo a la planilla', state.needsLogin ? { label: 'Conectar', fn: () => connect() } : null);
+        if (!state.demo && (state.needsLogin || !navigator.onLine)) toast('Guardado en este dispositivo. Falta subirlo a la planilla', state.needsLogin ? { label: 'Conectar', fn: () => connect() } : null);
         else toast(isNew ? 'Gasto guardado' : 'Cambios guardados');
       }
     };
@@ -1777,6 +1785,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { irMes(1); render(); }
 });
 window.addEventListener('hashchange', render);
+// Cerrar la app (o la pestaña) con cambios sin subir: el navegador pregunta antes. En Android no siempre se puede.
+window.addEventListener('beforeunload', (e) => {
+  if (state.demo || !store.pendingCount()) return;
+  e.preventDefault(); e.returnValue = '';
+});
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'corteDia') return;
   const n = Math.round(Number(e.target.value));
@@ -1863,7 +1876,9 @@ document.addEventListener('click', (e) => {
   if (cfg.demo || !cfg.clientId || !cfg.sheetId || !S.authReady() || !navigator.onLine) return;
   if (!e.target.closest?.('#nav a, .actions .btn, [data-act="sync"], [data-act="ym"]')) return;
   if (S.tokenLeft() > 8 * 60000) return;
-  if (Date.now() - lastRenew < (renewFails ? 10 * 60000 : 60000)) return;
+  const esGuardar = !!e.target.closest('.actions .btn') && store.pendingCount() > 0;
+  if (!esGuardar && Date.now() - lastRenew < (renewFails ? 10 * 60000 : 60000)) return;
+  if (esGuardar && Date.now() - lastRenew < 5000) return;
   lastRenew = Date.now();
   S.signIn(false).then(() => { renewFails = 0; state.needsLogin = false; store.sync(); }).catch(() => { renewFails++; });
 }, true);

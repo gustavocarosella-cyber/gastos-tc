@@ -486,3 +486,4 @@ html.sheet-open { overflow: hidden; overscroll-behavior: none; }
 .cmp-row .cmp-btns .btn { padding: 7px 12px; font-size: 13.5px; }
 .cmp-det { margin-top: 14px; }
 .cmp-det summary { cursor: pointer; padding: 10px 4px; font-weight: 600; color: var(--text-secondary); }
+.alert.pend-sticky { position: sticky; top: calc(var(--tb-h, 61px) + 6px); z-index: 15; box-shadow: var(--shadow); border-width: 2px; border-color: var(--warning); }

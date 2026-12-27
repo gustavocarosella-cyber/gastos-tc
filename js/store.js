@@ -152,7 +152,7 @@ export async function sync({ interactive = false } = {}) {
 
 async function flush(ssId) {
   while (queue.length) {
-    await S.applyOp(ssId, queue[0]);
+    if (await S.applyOp(ssId, queue[0]) === 'skip') state.pisados = (state.pisados || 0) + 1;
     queue.shift();
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   }

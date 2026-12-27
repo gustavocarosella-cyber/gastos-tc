@@ -214,6 +214,10 @@ export async function applyOp(ssId, op) {
     return;
   }
   if (idx >= 0) {
+    // Si la fila de la planilla es más nueva (otro dispositivo la cambió después), no se pisa.
+    const ai = def.cols.indexOf('actualizado');
+    const enHoja = ai >= 0 ? String(rows[idx][ai] ?? '') : '', mio = ai >= 0 ? String(op.row[ai] ?? '') : '';
+    if (/^\d{4}-\d\d-\d\dT/.test(enHoja) && /^\d{4}-\d\d-\d\dT/.test(mio) && enHoja > mio) return 'skip';
     const r = idx + 2;
     await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A${r}:${def.last}${r}`)}?valueInputOption=RAW`, {
       method: 'PUT', body: JSON.stringify({ values: [op.row] }),
