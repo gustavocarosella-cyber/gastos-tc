@@ -672,6 +672,7 @@ function openSheet(html, onMount) {
   const layer = $('#layer');
   layer.innerHTML = `<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
   const bd = $('.backdrop', layer), sh = $('.sheet', layer);
+  document.documentElement.classList.add('sheet-open');
   requestAnimationFrame(() => { bd.classList.add('show'); sh.classList.add('show'); });
   bd.addEventListener('click', closeSheet);
   onMount?.(sh);
@@ -682,7 +683,8 @@ function closeSheet(fromPop) {
   if (!layer.innerHTML) return;
   $('.backdrop', layer)?.classList.remove('show');
   $('.sheet', layer)?.classList.remove('show');
-  setTimeout(() => { layer.innerHTML = ''; }, 220);
+  document.documentElement.classList.remove('sheet-open');
+  setTimeout(() => { if (!$('.sheet.show', layer)) layer.innerHTML = ''; }, 220);
   if (fromPop !== true && history.state?.sheet) history.back();
 }
 window.addEventListener('popstate', () => { if ($('#layer').innerHTML) closeSheet(true); });
