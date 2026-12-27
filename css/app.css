@@ -445,3 +445,6 @@ html.sheet-open, html.sheet-open body { overflow: hidden; overscroll-behavior: n
 .sheet { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 @supports (height: 1dvh) { .sheet { max-height: 94dvh; } @media (min-width: 700px) { .sheet { max-height: 90dvh; } } }
 @media (max-width: 699px) { .backdrop { backdrop-filter: none; } }
+/* El aviso oculto (transparente) seguía tapando los toques y el scroll en esa zona de la pantalla. */
+.toast { pointer-events: none; }
+.toast.show { pointer-events: auto; }
