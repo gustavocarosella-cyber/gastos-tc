@@ -12,7 +12,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const ui = {
   ym: M.currentResumen(),
   upd: { checking: false, remote: null, error: false, at: 0 },
-  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '' },
+  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '', conc: '' },
+  concMode: localStorage.getItem('gtc.concMode') === '1',
   showTable: {},
   res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
 };
@@ -286,8 +287,11 @@ function movItem(m, ym = ui.ym, opts = {}) {
       ? `<b class="num ${m.monto < 0 ? 'neg' : ''}"><span class="cuo-n">${m.cuotas} x</span> ${money(m.monto / m.cuotas, m.moneda, true)}</b><span class="tiny muted">TOTAL ${money(m.monto, m.moneda, true)}</span>`
       : `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`)
     : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
+  // Modo conciliar (Movimientos): una tilde para marcar "Conciliado con el resumen" sin abrir el gasto.
+  const chk = ui.concMode && (location.hash || '').startsWith('#/movimientos')
+    ? `<span class="conc-chk ${m.conciliado ? 'on' : ''}" data-act="concMov" data-id="${esc(m.id)}" role="checkbox" aria-checked="${!!m.conciliado}" title="Conciliado con el resumen">${m.conciliado ? '✓' : ''}</span>` : '';
   return `<button class="item ${M.isActive(m) ? '' : 'inactive'}${adicAttr(m)}" data-act="edit" data-id="${esc(m.id)}">
-    <span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
+    ${chk}<span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
     <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${fCompra}${m.conciliado ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
       ${(() => { const t2 = [m.detalle && m.detalle !== '?' ? m.detalle : '', sub].filter(Boolean).join(' · '); return t2 ? `<span class="t2">${esc(t2)}</span>` : ''; })()}</span>
     <span class="right">${right}</span>
@@ -348,6 +352,8 @@ function filteredMovs() {
     if (f.quien === 'Titular' && M.isAdicional(m)) return false;
     if (f.quien === '*' && !M.isAdicional(m)) return false;
     if (f.quien && f.quien !== 'Titular' && f.quien !== '*' && String(m.adicional || '').toLowerCase() !== f.quien.toLowerCase()) return false;
+    if (f.conc === 'no' && m.conciliado) return false;
+    if (f.conc === 'si' && !m.conciliado) return false;
     if (f.detalle === 'vacio' && String(m.detalle || '').trim() && m.detalle.trim() !== '?') return false;
     if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym)) return false;
     if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
@@ -379,6 +385,8 @@ function viewMovimientos() {
       <select class="input" data-filter="categoria">${opt('', 'Todas las categorías', f.categoria)}${state.cats.map((c) => opt(c.nombre, c.nombre, f.categoria)).join('')}</select>
       ${quienes.length ? `<select class="input" data-filter="quien">${opt('', 'Titular y adicionales', f.quien)}${opt('Titular', 'Solo titular', f.quien)}${quienes.length > 1 ? opt('*', 'Todos los adicionales', f.quien) : ''}${quienes.map((n) => opt(n, `Solo ${n}`, f.quien)).join('')}</select>` : ''}
       <select class="input" data-filter="detalle">${opt('', 'Con y sin detalle', f.detalle)}${opt('vacio', 'Sin detalle', f.detalle)}</select>
+      <select class="input" data-filter="conc">${opt('', 'Conciliados y sin conciliar', f.conc)}${opt('no', 'Falta conciliar', f.conc)}${opt('si', 'Conciliados', f.conc)}</select>
+      <label class="conc-toggle"><input type="checkbox" data-act="concMode" ${ui.concMode ? 'checked' : ''}><span>Conciliar</span></label>
     </div>
     <div class="list">
       ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
@@ -1432,6 +1440,13 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
+  if (act === 'concMode') { ui.concMode = el.checked; localStorage.setItem('gtc.concMode', el.checked ? '1' : '0'); render(); return; }
+  if (act === 'concMov') {
+    e.preventDefault(); e.stopPropagation();
+    const m = state.movs.find((x) => x.id === el.dataset.id);
+    if (m) store.saveMov({ ...m, conciliado: !m.conciliado });
+    return;
+  }
   if (act === 'ym') { ui.ym = M.ymAdd(ui.ym, Number(el.dataset.k)); render(); }
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
