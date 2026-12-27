@@ -541,21 +541,45 @@ function fechaNota(card, campo, dia) {
 }
 const compararCard = (tarjeta, mes) => C.comparar({ movs: state.movs, consumos: state.consumos, tarjeta, mes, leido: leidoDe(tarjeta, mes) });
 const leidoDe = (tarjeta, mes) => state.leidos.find((l) => l.tarjeta === tarjeta && l.mes === mes);
-const pendTxt = (n) => (n ? `${n} para revisar` : 'Todo coincide');
+const pesificadoEn = (tarjeta, mes) => !!state.resumenes.find((x) => x.tarjeta === tarjeta && x.mes === mes)?.pesificado;
+const devolucionDe = (tarjeta, mes) => {
+  const antes = M.ymAdd(mes, -1);
+  return C.controlDevolucion({ consumos: state.consumos, tarjeta, mes, leidoAntes: !!leidoDe(tarjeta, antes), pesificadoAntes: pesificadoEn(tarjeta, antes) });
+};
+// Resultado de la devolución de la percepción en dólares: aviso si no vino o no da igual, línea simple si está bien.
+function devolucionAviso(d) {
+  if (!d?.aviso) return '';
+  const mes = M.ymLabel(d.antes);
+  const [tit, txt] = d.estado === 'falta'
+    ? ['No vino la devolución de la percepción en dólares', `En el resumen de ${mes} te cobraron ${money(d.esperada)}. Si pagaste los dólares con dólares, reclamala al banco.`]
+    : ['La devolución de la percepción en dólares no da igual', `En el resumen de ${mes} te cobraron ${money(d.esperada)} y te devolvieron ${money(d.devuelta)}.`];
+  return `<div class="alert warn"><span class="ico">⚠️</span><div><b>${tit}</b><span class="small muted">${txt}</span></div></div>`;
+}
+function cargoTxt(l, d) {
+  if (!C.esPercepcionUsd(l)) return '';
+  if (l.importe > 0) {
+    return pesificadoEn(l.tarjeta, l.mes) ? 'Saldo en dólares pesificado: no corresponde devolución'
+      : `Si pagás los dólares con dólares, la devuelven en el resumen de ${M.ymLabel(M.ymAdd(l.mes, 1))}`;
+  }
+  const mes = M.ymLabel(d.antes);
+  return { igual: `✓ Devuelve la percepción de ${mes}`, distinta: `<span class="cmp-dif">No da igual: la percepción de ${mes} fue ${money(d.esperada)}</span>`,
+    sinDato: `Devuelve la percepción de ${mes} (ese resumen no se leyó)` }[d.estado] || '';
+}
+const pendTxt = (n, d) => [n ? `${n} para revisar` : '', d?.aviso ? 'revisar devolución' : ''].filter(Boolean).join(' · ') || 'Todo coincide';
 function botonComparar(card) {
   if (!leidoDe(card.nombre, ui.ym)) return '';
-  const r = compararCard(card.nombre, ui.ym);
-  return `<a class="btn ${r.pendientes ? 'primary' : 'ghost'} block" href="#/comparar/${encodeURIComponent(card.id)}" style="margin-top:8px">Comparar con el resumen · ${pendTxt(r.pendientes)}</a>`;
+  const r = compararCard(card.nombre, ui.ym), d = devolucionDe(card.nombre, ui.ym);
+  return `<a class="btn ${r.pendientes || d?.aviso ? 'primary' : 'ghost'} block" href="#/comparar/${encodeURIComponent(card.id)}" style="margin-top:8px">Comparar con el resumen · ${pendTxt(r.pendientes, d)}</a>`;
 }
 function compararList() {
   const ls = state.leidos.filter((l) => l.mes === ui.ym && cardOf(l.tarjeta));
   if (!ls.length) return '';
   return `<div class="section"><h2>Comparar con lo cargado</h2><span class="tiny muted">${M.ymLabel(ui.ym)}</span></div>
     <div class="list" style="margin-bottom:18px">${ls.map((l) => {
-    const c = cardOf(l.tarjeta), r = compararCard(l.tarjeta, l.mes);
-    return `<a class="item" href="#/comparar/${encodeURIComponent(c.id)}"><span class="ic" style="background:color-mix(in srgb, ${esc(c.color || '#1565c0')} 22%, transparent)">${r.pendientes ? '🔎' : '✅'}</span>
+    const c = cardOf(l.tarjeta), r = compararCard(l.tarjeta, l.mes), d = devolucionDe(l.tarjeta, l.mes), rev = r.pendientes || d?.aviso;
+    return `<a class="item" href="#/comparar/${encodeURIComponent(c.id)}"><span class="ic" style="background:color-mix(in srgb, ${esc(c.color || '#1565c0')} 22%, transparent)">${rev ? '🔎' : '✅'}</span>
       <span class="main"><span class="t1">${esc(l.tarjeta)}</span><span class="t2">${r.ok.length} coinciden</span></span>
-      <span class="right"><span class="badge ${r.pendientes ? 'warn' : 'good'}">${pendTxt(r.pendientes)}</span></span></a>`;
+      <span class="right"><span class="badge ${rev ? 'warn' : 'good'}">${pendTxt(r.pendientes, d)}</span></span></a>`;
   }).join('')}</div>`;
 }
 const DIF_TXT = {
@@ -582,6 +606,7 @@ function viewComparar(id) {
   const le = leidoDe(card.nombre, ui.ym);
   if (!le) return `${head}<div class="empty">Todavía no se leyó el resumen de ${esc(M.ymLabel(ui.ym, true))} de esta tarjeta.</div>`;
   const r = compararCard(card.nombre, ui.ym);
+  const dev = devolucionDe(card.nombre, ui.ym);
   const res = state.resumenes.find((x) => x.tarjeta === card.nombre && x.mes === ui.ym);
   const corregibles = r.revisar.filter((x) => Object.keys(x.cambio).length);
   const f = (iso) => (iso ? fechaVer(iso) : 'sin dato');
@@ -592,10 +617,12 @@ function viewComparar(id) {
     <div class="panel">
       <p style="margin:0 0 8px"><b>Resumen de ${esc(M.ymLabel(ui.ym, true))}:</b> ${r.ok.length} coinciden, ${r.pendientes ? `${r.pendientes} para revisar` : 'no queda nada para revisar'}.</p>
       ${/^ok/i.test(le.control) ? '' : `<div class="alert warn"><span class="ico">⚠️</span><div><b>La lectura puede estar incompleta</b><span class="small muted">${esc(le.control || 'No se pudo verificar que los consumos sumen el total del resumen.')}</span></div></div>`}
+      ${devolucionAviso(dev)}
       <dl class="kv-list">
         <dt>Cierre</dt><dd>${f(le.cierre)}</dd><dt>Vencimiento</dt><dd>${f(le.vencimiento)}</dd>
         <dt>Próximo cierre</dt><dd>${f(le.proxCierre)}</dd><dt>Próximo vencimiento</dt><dd>${f(le.proxVencimiento)}</dd>
         <dt>Total del resumen</dt><dd class="num">${money(le.totalArs)}${le.totalUsd ? ` + ${money(le.totalUsd, 'USD')}` : ''}</dd>
+        ${dev?.estado === 'igual' ? `<dt>Percepción de ${esc(M.ymLabel(dev.antes))} devuelta</dt><dd class="num">✓ ${money(dev.devuelta)}</dd>` : ''}
       </dl>
       <div class="cmp-btns">
         <button class="btn ghost" data-act="cmpFechas" data-id="${esc(card.id)}">Corregir fechas</button>
@@ -615,7 +642,7 @@ function viewComparar(id) {
     ${r.pendientes ? '' : '<div class="empty">Todo lo del resumen está cargado y coincide.</div>'}
     ${plegada('Coinciden', r.ok.length, r.ok.map(({ m }) => movItem(m, ui.ym, { noCard: true })).join(''))}
     ${plegada('Terminaron en diciembre y quedaron en el Excel viejo', r.terminadas.length, r.terminadas.map(({ l }) => cmpRow(lineaTit(l), '', l.importe, l.moneda, '', adicDe(l.titular))).join(''))}
-    ${plegada('Impuestos y cargos', r.cargos.length, r.cargos.map((l) => cmpRow(esc(l.comercio), '', l.importe, l.moneda, '')).join(''))}
+    ${plegada('Impuestos y cargos', r.cargos.length, r.cargos.map((l) => cmpRow(lineaTit(l), cargoTxt(l, dev), l.importe, l.moneda, '')).join(''))}
     ${plegada('Ignorados', r.ignoradas.length, r.ignoradas.map(({ l }) => cmpRow(lineaTit(l), '', l.importe, l.moneda, btnC('cmpRestaurar', l.id, 'Volver a revisar'), adicDe(l.titular))).join(''))}`;
 }
 // Busca un consumo en la comparación del mes que se está viendo.

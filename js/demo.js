@@ -48,11 +48,15 @@ export function demoData() {
   // Resumen de ejemplo para la comparación: uno coincide, uno no da, uno falta y uno no vino.
   const t = n(0);
   const leidos = [[t, cur, `${ymAdd(cur, -1)}-24`, `${cur}-05`, `${cur}-24`, `${ymAdd(cur, 1)}-05`, 345000, 9.99, '', 'OK', '']];
-  const cons = (k, fecha, comercio, cuota, cuotas, moneda, importe) => [`c${k}`, t, cur, fecha, comercio, cuota, cuotas, moneda, importe, 'Titular', '', 'Consumo', '', '', ''];
+  const cons = (k, fecha, comercio, cuota, cuotas, moneda, importe, clase = 'Consumo', mes = cur) => [`c${k}`, t, mes, fecha, comercio, cuota, cuotas, moneda, importe, 'Titular', '', clase, '', '', ''];
   const consumos = [
     cons(1, '2026-07-12', 'TIENDA ELECTRO', 6, 12, 'ARS', 150000), cons(2, '2026-10-03', 'MERPAGO*AURICULARES', 3, 6, 'ARS', 40000),
     cons(3, '2026-11-20', 'SUPERMERCADO CENTRAL', 1, 6, 'ARS', 61666.67), cons(4, '2026-12-01', 'MERPAGO*PINTURERIA', 1, 3, 'ARS', 21000),
     cons(5, '2026-12-02', 'STREAMING PLUS', 1, 1, 'USD', 9.99),
+    // Percepción en dólares: la del mes anterior vuelve en este resumen; la de este, en el siguiente.
+    cons(6, `${ymAdd(cur, -2)}-24`, 'PERCEP.AFIP RG 4815 30%', 1, 1, 'ARS', 4200, 'Cargo', ymAdd(cur, -1)),
+    cons(7, `${ymAdd(cur, -1)}-04`, 'DEV PER RG 4815 30%', 1, 1, 'ARS', -4200, 'Cargo'),
+    cons(8, `${ymAdd(cur, -1)}-24`, 'PERCEP.AFIP RG 4815 30%', 1, 1, 'ARS', 4600, 'Cargo'),
   ];
   return { leidos, consumos, movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [] };
 }

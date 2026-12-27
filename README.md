@@ -15,6 +15,8 @@ y guarda todo en una planilla de Google Sheets, que se puede seguir editando a m
 - **Comparar resúmenes.** Las hojas `Resúmenes leídos` y `Consumos leídos` guardan lo que dice cada resumen del banco. La app los
   compara con lo cargado (`js/conciliar.js`), y cada corrección se confirma a mano. Las fechas de cierre y vencimiento de esas
   hojas mandan sobre los días habituales de la tarjeta.
+  También controla que la percepción en dólares (RG 4815) de un resumen vuelva en el siguiente, como fila de clase `Cargo` con
+  importe negativo, y avisa si no vino o no da igual. No cambia los totales de gastos.
 - **Dólares.** Los consumos en USD se guardan en USD. El total en pesos usa el dólar oficial, salvo que marques el resumen
   como pesificado (se usa la cotización tarjeta o el monto real, y se muestra el sobrecosto).
 

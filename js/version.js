@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.66';
+export const VERSION = '1.67';
 export const FECHA = '2026-12-27';
 export const NOVEDADES = [
+  'Comparar con el resumen: controla que el banco devuelva la percepción en dólares (RG 4815) en el resumen siguiente y avisa si no vino o no da igual.',
   'Comparar con el resumen: los consumos de una tarjeta adicional muestran el nombre al lado de la fecha.',
   'Resúmenes › Comparar con lo cargado: muestra qué coincide, qué falta y qué no da, y corrige o agrega con tu confirmación. El cierre y el vencimiento salen del resumen.',
   'Ficha de tarjeta: se ve la fecha de cierre. Movimientos: orden por fecha ascendente o descendente.',
