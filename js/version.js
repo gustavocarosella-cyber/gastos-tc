@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.48';
+export const VERSION = '1.49';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Más › Dólar: marco interno fino gris (prueba).',
   'Arreglado: un aviso invisible tapaba botones y el scroll en la parte de abajo de la pantalla (sobre todo en Android).',
   'Fichas en Android: scroll más firme y los botones responden aunque estés al final de la ficha.',
   'Botón del gestor de contraseñas: ahora es un link directo (más confiable en Android) y siempre muestra un mensaje.',
