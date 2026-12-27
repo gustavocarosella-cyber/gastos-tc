@@ -15,7 +15,7 @@ export const SHEETS = {
   cats: { title: 'Categorías', cols: CAT_COLS, last: 'C', key: (r) => String(r[0]) },
   adics: { title: 'Adicionales', cols: ADIC_COLS, last: 'B', key: (r) => String(r[0]), optional: true },
   // Chips de comercio: Fijo = agregado a mano, Oculto = eliminado por el usuario.
-  subs: { title: 'Suscripciones', cols: SUB_COLS, last: 'T', key: (r) => String(r[0]), optional: true },
+  subs: { title: 'Suscripciones', cols: SUB_COLS, last: 'U', key: (r) => String(r[0]), optional: true },
   atajos: { title: 'Atajos', cols: ATAJO_COLS, last: 'B', key: (r) => String(r[0] || '').trim().toUpperCase(), optional: true },
 };
 function normKeyYM(v) {

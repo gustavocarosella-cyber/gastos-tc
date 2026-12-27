@@ -14,7 +14,7 @@ export const ADIC_COLS = ['nombre', 'color'];
 export const ATAJO_COLS = ['comercio', 'tipo'];
 // Suscripciones: datos extra. Si tiene movimientoId, importe, moneda, frecuencia y tarjeta salen de ese débito.
 export const SUB_COLS = ['id', 'nombre', 'movimientoId', 'estado', 'frecuencia', 'moneda', 'monto', 'fecha', 'formaPago', 'via',
-  'web', 'urlCancelar', 'cuenta', 'acceso', 'icono', 'precioAnterior', 'fechaCancelacion', 'vigenteHasta', 'notas', 'actualizado'];
+  'web', 'urlCancelar', 'cuenta', 'acceso', 'icono', 'precioAnterior', 'fechaCancelacion', 'vigenteHasta', 'notas', 'actualizado', 'ultimoResumen'];
 
 // Adicionales de una tarjeta, desde la columna Adicionales de Tarjetas ("Flor 9569, Nico" → ["Flor", "Nico"]).
 export const cardAdicNames = (card) => String(card?.adicionales || '').split(/[,;\n]/)
@@ -151,6 +151,8 @@ export const cuotaN = (m, ym) => ymIndex(ym) - ymIndex(m.primerResumen) + 1;
 // Importe que cae en el resumen `ym` (en la moneda del movimiento).
 export function cuotaDelMes(m, ym) {
   if (!isActive(m) || !m.primerResumen) return 0;
+  // Débito de una suscripción cancelada: no cobra después de su último resumen.
+  if (m.hasta && m.frecuencia !== 'Única' && ymIndex(ym) > ymIndex(m.hasta)) return 0;
   const n = cuotaN(m, ym);
   if (m.frecuencia === 'Mensual') return n >= 1 ? m.monto : 0;
   if (m.frecuencia === 'Anual') return n >= 1 && (n - 1) % 12 === 0 ? m.monto : 0;
@@ -168,6 +170,7 @@ export function saldoRestante(m, ym) {
 }
 export function visibleEn(m, ym) {
   if (m.estado === 'Baja') return false;
+  if (m.hasta && m.frecuencia !== 'Única' && ymIndex(ym) > ymIndex(m.hasta)) return false;
   if (m.frecuencia === 'Única') return cuotaN(m, ym) <= m.cuotas;
   return true;
 }
@@ -192,6 +195,7 @@ const diasDelMes = (y, mo) => new Date(y, mo, 0).getDate();
 export function proximoDebito(m, hoy = new Date()) {
   if (m.frecuencia !== 'Mensual' && m.frecuencia !== 'Anual') return null;
   if (!isActive(m)) return null;
+  if (m.hasta && ymIndex(currentResumen(hoy)) > ymIndex(m.hasta)) return null;
   const t = `${m.detalle || ''} ${m.comercio || ''}`;
   let ref = null;
   if (m.fecha) { const [y, mo, d] = m.fecha.split('-').map(Number); ref = { d, mo, y }; }

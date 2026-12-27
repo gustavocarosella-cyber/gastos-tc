@@ -679,13 +679,13 @@ function closeSheet(fromPop) {
 window.addEventListener('popstate', () => { if ($('#layer').innerHTML) closeSheet(true); });
 
 let toastTimer;
-function toast(msg, action) {
+function toast(msg, action, ms = 3500) {
   const t = $('#toast');
   t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
   if (action) $('button', t).onclick = () => { action.fn(); t.classList.remove('show'); };
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // Movimientos: sección Débitos automáticos colapsable (se recuerda en el dispositivo).
@@ -944,9 +944,26 @@ function openMovForm(existing) {
         categoria: f.categoria || '', adicional: f.adicional || 'Titular', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
       };
     };
+    const avisoCanc = () => {
+      const v = subCanceladaPara({ id: existing?.id, comercio: com.value, detalle: $('#fDetalle', sh).value, fecha: $('#fFecha', sh).value });
+      let box = $('#fCancWarn', sh);
+      if (!v) { box?.remove(); return null; }
+      if (!box) { box = document.createElement('div'); box.id = 'fCancWarn'; box.className = 'alert crit'; com.closest('.field').after(box); }
+      box.innerHTML = `<span class="ico">⚠️</span><div><b>${esc(v.nombre)} figura cancelada desde el ${fechaVer(v.s.fechaCancelacion)}</b><span class="small muted">Si te la cobraron igual, reclamala. Al guardar te ofrezco crear el reclamo.</span></div>`;
+      return v;
+    };
+    com.addEventListener('change', avisoCanc); com.addEventListener('blur', avisoCanc);
+    $('#fDetalle', sh).addEventListener('change', avisoCanc); $('#fFecha', sh).addEventListener('change', avisoCanc);
+    if (!isNew) avisoCanc();
     const save = (again) => {
       const m = collect(); if (!m) return;
-      store.saveMov(m);
+      const canc = subCanceladaPara(m);
+      const saved = store.saveMov(m);
+      if (canc && !again) {
+        closeSheet();
+        toast(`Ojo: ${canc.nombre} está cancelada y figura este cobro`, { label: 'Reclamar', fn: () => openRecForm({ fecha: saved.fecha || M.todayISO(), tarjeta: saved.tarjeta, producto: saved.comercio, motivo: `Cobro de suscripción cancelada el ${fechaVer(canc.s.fechaCancelacion)}`, moneda: saved.moneda, monto: saved.monto, reintegrado: 0, estado: 'Abierto', notas: '', movimientoId: saved.id }) }, 9000);
+        return;
+      }
       if (again) {
         closeSheet();
         setTimeout(() => openMovForm(), 260);
@@ -1130,6 +1147,7 @@ function viewSuscripciones() {
   const pesos = tot.ARS + tot.USD * oficial;
   return `<div class="page-title"><h1>Suscripciones</h1><span class="spacer"></span><button class="btn ghost" data-act="newSub">+ Nueva</button></div>
     ${subAvisos().map(subAvisoHtml).join('')}
+    ${cobrosCancelados().map((x) => `<div class="alert crit"><span class="ico">⚠️</span><div><b>Te cobraron ${esc(x.v.nombre)}, que está cancelada</b><span class="small muted">${esc(x.m.comercio)} · ${fechaVer(x.m.fecha)} · ${money(x.m.monto, x.m.moneda, true)} en ${esc(shortCard(x.m.tarjeta))}.</span></div><button class="btn ghost act" data-act="edit" data-id="${esc(x.m.id)}">Ver</button></div>`).join('')}
     <section class="hero subs-hero"><div class="glow"></div>
       <div class="eyebrow">POR MES · ${act.length} ACTIVA${act.length === 1 ? '' : 'S'} (LAS ANUALES REPARTIDAS EN 12)</div>
       <div class="big num">${money(pesos)}</div>
@@ -1144,6 +1162,25 @@ function viewSuscripciones() {
     <p class="tiny muted" style="margin:10px 2px">Aparecen solas las de la categoría «Suscripciones digitales». <a href="#/suscripciones" data-act="addSubDeb">Agregar otro débito automático</a></p>
     ${canc.length ? `<button type="button" class="group-h group-toggle" data-act="table" data-id="subsCanc" aria-expanded="${!!ui.showTable.subsCanc}" style="margin-top:14px"><span><i class="caret">${ui.showTable.subsCanc ? '▾' : '▸'}</i>Canceladas</span><span>${canc.length}</span></button>
       ${ui.showTable.subsCanc ? `<div class="list">${canc.map(subItem).join('')}</div>` : ''}` : ''}`;
+}
+// ¿Este gasto parece un cobro de una suscripción cancelada? (por nombre o comercio, con fecha posterior a la cancelación)
+const normTxt = (t) => String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
+function subCanceladaPara(mov) {
+  const com = normTxt(`${mov.comercio} ${mov.detalle}`);
+  if (com.length < 3) return null;
+  const f = mov.fecha || M.todayISO();
+  for (const v of subsAll()) {
+    if (v.s.estado !== 'Cancelada' || !v.s.fechaCancelacion || (v.m && v.m.id === mov.id)) continue;
+    if (f <= v.s.fechaCancelacion) continue;
+    const nombres = [v.nombre, v.m?.comercio].map(normTxt).filter((n) => n.length >= 4);
+    if (nombres.some((n) => com.includes(n))) return v;
+  }
+  return null;
+}
+function cobrosCancelados() {
+  const out = [];
+  for (const m of state.movs) { if (m.frecuencia !== 'Única' || !m.fecha) continue; const v = subCanceladaPara(m); if (v) out.push({ v, m }); }
+  return out;
 }
 function findSub(key) { return subsAll().find((v) => v.key === key); }
 
@@ -1208,6 +1245,8 @@ function openSubForm(v) {
       <div class="field"><label>Contratada a través de</label><input class="input" id="sVia" list="dlVia" value="${esc(s.via || 'Directa')}" autocomplete="off">${dl('dlVia', SUB_VIAS)}</div></div>
     <div class="row2" id="sCancF" ${s.estado === 'Cancelada' ? '' : 'hidden'}><div class="field"><label>Fecha de cancelación</label><input class="input" type="date" id="sFCanc" value="${esc(s.fechaCancelacion || '')}"></div>
       <div class="field"><label>Vigente hasta</label><input class="input" type="date" id="sVig" value="${esc(s.vigenteHasta || '')}"></div></div>
+    ${m ? `<div class="field" id="sUltF" ${s.estado === 'Cancelada' ? '' : 'hidden'}><label>Último resumen con cobro</label><input class="input" type="month" id="sUlt" value="${esc(String(s.ultimoResumen || '').slice(0, 7))}">
+      <span class="tiny muted">Desde el resumen siguiente el débito deja de sumar, en la app y en la planilla. Los resúmenes anteriores no cambian.</span></div>` : ''}
     <div class="row2"><div class="field"><label>Cuenta (usuario o mail)</label><input class="input" id="sCta" value="${esc(s.cuenta || '')}" autocomplete="off"></div>
       <div class="field"><label>Cómo entrás</label><input class="input" id="sAcc" list="dlAcc" value="${esc(s.acceso || '')}" autocomplete="off">${dl('dlAcc', SUB_ACCESOS)}</div></div>
     <div class="row2"><div class="field"><label>Precio anterior</label><input class="input" id="sAntes" inputmode="decimal" value="${esc(s.precioAnterior ? String(s.precioAnterior).replace('.', ',') : '')}" placeholder="Para ver aumentos"></div>
@@ -1222,7 +1261,14 @@ function openSubForm(v) {
     const prev = () => { $('#sIcoPrev', sh).innerHTML = subIcon({ s: { ...s, icono, web: $('#sWeb', sh).value }, nombre: $('#sNom', sh).value || '?' }, true); };
     $('#sNom', sh).addEventListener('input', prev);
     $('#sWeb', sh).addEventListener('change', prev);
-    $('#sEst', sh).addEventListener('change', (e) => { $('#sCancF', sh).hidden = e.target.value !== 'Cancelada'; if (e.target.value === 'Cancelada' && !$('#sFCanc', sh).value) $('#sFCanc', sh).value = M.todayISO(); });
+    const sugUlt = () => { if (!m || !$('#sUlt', sh) || $('#sUlt', sh).value) return; const f = $('#sFCanc', sh).value || M.todayISO(); $('#sUlt', sh).value = M.primerResumenPara(f, cardOf(m.tarjeta)); };
+    $('#sEst', sh).addEventListener('change', (e) => {
+      const c = e.target.value === 'Cancelada';
+      $('#sCancF', sh).hidden = !c; if ($('#sUltF', sh)) $('#sUltF', sh).hidden = !c;
+      if (c && !$('#sFCanc', sh).value) $('#sFCanc', sh).value = M.todayISO();
+      if (c) sugUlt();
+    });
+    $('#sFCanc', sh).addEventListener('change', () => { if ($('#sUlt', sh)) { $('#sUlt', sh).value = ''; sugUlt(); } });
     $('#sIcoWeb', sh).addEventListener('click', () => { if (!webDomain($('#sWeb', sh).value)) { toast('Poné primero la web del servicio'); $('#sWeb', sh).focus(); return; } icono = ''; prev(); });
     $('#sIcoFile', sh).addEventListener('change', (e) => { const f = e.target.files[0]; if (f) openCrop(sh, f, (url) => { icono = url; prev(); }); e.target.value = ''; });
     $('#sOpenMov', sh)?.addEventListener('click', () => { closeSheet(); setTimeout(() => openMovForm(m), 260); });
@@ -1240,7 +1286,8 @@ function openSubForm(v) {
       if (!nom) { $('#sNom', sh).focus(); toast('Poné el nombre'); return; }
       const out = { ...s, nombre: nom, web: val('#sWeb'), estado: val('#sEst'), via: val('#sVia'), cuenta: val('#sCta'), acceso: val('#sAcc'),
         precioAnterior: parseMonto(val('#sAntes')) || '', urlCancelar: val('#sUrlC'), notas: val('#sNotas'), icono,
-        fechaCancelacion: val('#sEst') === 'Cancelada' ? val('#sFCanc') : '', vigenteHasta: val('#sEst') === 'Cancelada' ? val('#sVig') : '' };
+        fechaCancelacion: val('#sEst') === 'Cancelada' ? val('#sFCanc') : '', vigenteHasta: val('#sEst') === 'Cancelada' ? val('#sVig') : '',
+        ultimoResumen: val('#sEst') === 'Cancelada' && m ? val('#sUlt') : '' };
       if (m) { out.movimientoId = m.id; if (nom === m.comercio && !s.nombre) out.nombre = ''; }
       else {
         const monto = parseMonto(val('#sMonto'));

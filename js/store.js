@@ -47,6 +47,16 @@ function ingest(raw) {
   state.atajos = (raw.atajos || []).map((r) => M.rowToObj(M.ATAJO_COLS, r)).filter((a) => a.comercio);
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
+  linkHasta();
+}
+const ymDe = (v) => {
+  if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + v * 86400000).toISOString().slice(0, 7);
+  const x = String(v).match(/^(\d{4})-(\d{1,2})/); return x ? `${x[1]}-${x[2].padStart(2, '0')}` : '';
+};
+// Suscripción cancelada → su débito deja de cobrar después del "último resumen".
+function linkHasta() {
+  const h = new Map(state.subs.filter((s) => s.estado === 'Cancelada' && s.movimientoId && s.ultimoResumen).map((s) => [s.movimientoId, ymDe(s.ultimoResumen)]));
+  for (const m of state.movs) m.hasta = h.get(m.id) || '';
 }
 
 function applyLocal(op) {
@@ -55,9 +65,10 @@ function applyLocal(op) {
   const norm = { movs: M.normMov, cards: M.normCard, resumenes: M.normRes, reclamos: M.normRec }[op.sheet] || ((x) => x);
   const keyOf = (o) => def.key(def.cols.map((c) => o[c]));
   const i = list.findIndex((o) => keyOf(o) === op.key);
-  if (op.type === 'delete') { if (i >= 0) list.splice(i, 1); return; }
+  if (op.type === 'delete') { if (i >= 0) list.splice(i, 1); if (op.sheet === 'subs') linkHasta(); return; }
   const obj = norm(M.rowToObj(def.cols, op.row));
   if (i >= 0) list[i] = obj; else list.push(obj);
+  if (op.sheet === 'subs' || op.sheet === 'movs') linkHasta();
 }
 
 export function loadCache() {
