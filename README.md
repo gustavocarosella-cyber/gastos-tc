@@ -12,6 +12,9 @@ y guarda todo en una planilla de Google Sheets, que se puede seguir editando a m
 - **Filas cargadas a mano.** Si agregás una fila en `Movimientos` sin ID, la app le asigna uno y completa el primer resumen.
 - **Resúmenes** se identifican por el mes de vencimiento (`AAAA-MM`). Una compra de `N` cuotas cae en los resúmenes
   `Primer resumen` … `Primer resumen + N - 1`.
+- **Comparar resúmenes.** Las hojas `Resúmenes leídos` y `Consumos leídos` guardan lo que dice cada resumen del banco. La app los
+  compara con lo cargado (`js/conciliar.js`), y cada corrección se confirma a mano. Las fechas de cierre y vencimiento de esas
+  hojas mandan sobre los días habituales de la tarjeta.
 - **Dólares.** Los consumos en USD se guardan en USD. El total en pesos usa el dólar oficial, salvo que marques el resumen
   como pesificado (se usa la cotización tarjeta o el monto real, y se muestra el sobrecosto).
 

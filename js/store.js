@@ -9,7 +9,7 @@ const CFG_KEY = 'gtc.config.v1';
 
 const listeners = new Set();
 export const state = {
-  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [],
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [], leidos: [], consumos: [],
   lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
 };
 let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
@@ -33,6 +33,8 @@ export const isConfigured = () => { const c = getConfig(); return !!(c.clientId 
 
 // ---------- carga ----------
 function ingest(raw) {
+  // Primero las fechas reales de cierre: se usan para calcular el primer resumen de las filas que no lo tienen.
+  M.setFechasReales((raw.leidos || []).map((r) => M.normLeido(M.rowToObj(M.LEIDO_COLS, r))).filter((l) => l.tarjeta && l.mes));
   state.cards = raw.cards.map((r) => M.normCard(M.rowToObj(M.CARD_COLS, r))).filter((c) => c.nombre);
   state.movs = raw.movs.map((r) => M.normMov(M.rowToObj(M.MOV_COLS, r))).filter((m) => m.id && (m.comercio || m.detalle || m.tarjeta)).map((m) => {
     if (!m.primerResumen) m.primerResumen = m.fecha ? M.primerResumenPara(m.fecha, state.cards.find((c) => c.nombre === m.tarjeta)) : M.currentResumen();
@@ -45,9 +47,12 @@ function ingest(raw) {
   state.adics = (raw.adics || []).map((r) => M.rowToObj(M.ADIC_COLS, r)).filter((a) => a.nombre);
   state.subs = (raw.subs || []).map((r) => M.rowToObj(M.SUB_COLS, r)).filter((s) => s.id);
   state.atajos = (raw.atajos || []).map((r) => M.rowToObj(M.ATAJO_COLS, r)).filter((a) => a.comercio);
+  state.leidos = (raw.leidos || []).map((r) => M.normLeido(M.rowToObj(M.LEIDO_COLS, r))).filter((l) => l.tarjeta && l.mes);
+  state.consumos = (raw.consumos || []).map((r) => M.normCons(M.rowToObj(M.CONS_COLS, r))).filter((c) => c.id && c.tarjeta);
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
   linkHasta();
+  M.setFechasReales(state.leidos);
 }
 const ymDe = (v) => {
   if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + v * 86400000).toISOString().slice(0, 7);
@@ -62,13 +67,15 @@ function linkHasta() {
 function applyLocal(op) {
   const def = S.SHEETS[op.sheet];
   const list = state[op.sheet];
-  const norm = { movs: M.normMov, cards: M.normCard, resumenes: M.normRes, reclamos: M.normRec }[op.sheet] || ((x) => x);
+  const norm = { movs: M.normMov, cards: M.normCard, resumenes: M.normRes, reclamos: M.normRec, leidos: M.normLeido, consumos: M.normCons }[op.sheet] || ((x) => x);
   const keyOf = (o) => def.key(def.cols.map((c) => o[c]));
+  if (op.type === 'patch') { for (const o of list) if (op.ids.includes(keyOf(o))) Object.assign(o, op.set); return; }
   const i = list.findIndex((o) => keyOf(o) === op.key);
   if (op.type === 'delete') { if (i >= 0) list.splice(i, 1); if (op.sheet === 'subs') linkHasta(); return; }
   const obj = norm(M.rowToObj(def.cols, op.row));
   if (i >= 0) list[i] = obj; else list.push(obj);
   if (op.sheet === 'subs' || op.sheet === 'movs') linkHasta();
+  if (op.sheet === 'leidos') M.setFechasReales(state.leidos);
 }
 
 export function loadCache() {
@@ -166,6 +173,20 @@ export function saveMov(m) {
   enqueue({ sheet: 'movs', type: 'upsert', key: mov.id, row: M.movToRow(mov) });
   localStorage.setItem('gtc.lastCard', mov.tarjeta);
   return mov;
+}
+// Tilda varios gastos como conciliados en una sola escritura.
+export function conciliarMovs(ids) {
+  if (!ids.length) return;
+  enqueue({ sheet: 'movs', type: 'patch', key: `patch:${M.newId('')}`, ids, set: { conciliado: true, actualizado: new Date().toISOString() } });
+}
+// Decisión sobre un consumo leído del resumen (vincular, ignorar, dejar así).
+export function saveConsumo(c, patch) {
+  const cons = { ...c, ...patch, actualizado: new Date().toISOString() };
+  enqueue({ sheet: 'consumos', type: 'upsert', key: cons.id, row: M.consToRow(cons) });
+}
+export const deleteConsumo = (id) => enqueue({ sheet: 'consumos', type: 'delete', key: id });
+export function saveLeido(l) {
+  enqueue({ sheet: 'leidos', type: 'upsert', key: `${l.tarjeta}|${l.mes}`, row: M.leidoToRow(l) });
 }
 export const deleteMov = (id) => enqueue({ sheet: 'movs', type: 'delete', key: id });
 

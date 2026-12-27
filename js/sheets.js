@@ -1,5 +1,5 @@
 // Acceso a Google: login con Google Identity Services y lectura/escritura con la API de Sheets.
-import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS, SUB_COLS } from './model.js';
+import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS, SUB_COLS, LEIDO_COLS, CONS_COLS } from './model.js';
 
 // Sheets para leer y escribir la planilla; Drive solo lectura para ver los resúmenes en PDF.
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
@@ -17,6 +17,9 @@ export const SHEETS = {
   // Chips de comercio: Fijo = agregado a mano, Oculto = eliminado por el usuario.
   subs: { title: 'Suscripciones', cols: SUB_COLS, last: 'U', key: (r) => String(r[0]), optional: true },
   atajos: { title: 'Atajos', cols: ATAJO_COLS, last: 'B', key: (r) => String(r[0] || '').trim().toUpperCase(), optional: true },
+  // Resúmenes leídos por Claude, para comparar con lo cargado.
+  leidos: { title: 'Resúmenes leídos', cols: LEIDO_COLS, last: 'K', key: (r) => `${r[0]}|${normKeyYM(r[1])}`, optional: true },
+  consumos: { title: 'Consumos leídos', cols: CONS_COLS, last: 'O', key: (r) => String(r[0]), optional: true },
 };
 function normKeyYM(v) {
   if (typeof v === 'number') {
@@ -177,6 +180,16 @@ export async function applyOp(ssId, op) {
   const j = await api(`${API}/${ssId}/values/${encodeURIComponent(`${title}!A2:${def.last}`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
   const rows = j.values || [];
   const idx = rows.findIndex((r) => r.length && def.key(r) === op.key);
+  if (op.type === 'patch') {
+    // Varias filas, solo las columnas indicadas, en una sola escritura (tildar muchos conciliados de una vez).
+    const data = [];
+    rows.forEach((r, i) => {
+      if (!r.length || !op.ids.includes(def.key(r))) return;
+      for (const [col, v] of Object.entries(op.set)) data.push({ range: `${title}!${String.fromCharCode(65 + def.cols.indexOf(col))}${i + 2}`, values: [[v]] });
+    });
+    if (data.length) await api(`${API}/${ssId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+    return;
+  }
   if (op.type === 'delete') {
     if (idx < 0) return;
     const ids = await getSheetIds(ssId);
