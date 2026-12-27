@@ -9,6 +9,13 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// La app se usa desde Dic 2026: no se puede ir a meses anteriores (para eso está el Excel viejo).
+const MES_MIN = '2026-12';
+const irMes = (k) => {
+  const n = M.ymAdd(ui.ym, k);
+  if (M.ymIndex(n) < M.ymIndex(MES_MIN)) { toast('No se puede ir antes de Dic 2026: la app se empezó a usar en ese mes. Para meses anteriores, usá el Excel viejo.', null, 5000); return; }
+  ui.ym = n;
+};
 // Día desde el cual la app abre en el resumen del mes siguiente (por defecto 20, se cambia en Más).
 const corteDia = () => Math.min(28, Math.max(1, Number(localStorage.getItem('gtc.corteDia')) || 20));
 function mesInicial(hoy = new Date()) {
@@ -94,7 +101,7 @@ function renderChrome() {
   $('#topbar').innerHTML = `
     ${isDesk ? '' : '<div class="brand"><div class="brand-logo">💳</div></div>'}
     <div class="month-switch" title="Mes de vencimiento del resumen">
-      <button data-act="ym" data-k="-1" aria-label="Mes anterior">‹</button>
+      <button data-act="ym" data-k="-1" aria-label="Mes anterior" class="${M.ymIndex(ui.ym) <= M.ymIndex(MES_MIN) ? 'tope' : ''}">‹</button>
       <div class="label">${M.ymLabel(ui.ym)}</div>
       <button data-act="ym" data-k="1" aria-label="Mes siguiente">›</button>
     </div>
@@ -395,7 +402,7 @@ function viewMovimientos() {
       <label class="conc-toggle"><input type="checkbox" data-act="concMode" ${ui.concMode ? 'checked' : ''}><span>Conciliar</span></label>
     </div>
     <div class="list">
-      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
+      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() || localStorage.getItem('gtc.debNota') ? '' : `<div class="deb-nota"><span>Los débitos automáticos aparecen en todos los meses, porque la planilla no tiene la fecha en que empezó cada uno.</span><button type="button" data-act="debNota" aria-label="Cerrar aviso">×</button></div>`}${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
       ${[...groups.entries()].map(([k, ms]) => `<div class="group-h"><span>${k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true)}</span><span>${ms.length}</span></div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
       ${list.length ? '' : '<div class="empty"><span class="e-ico">🔍</span>No hay movimientos con estos filtros.</div>'}
     </div>`;
@@ -1451,6 +1458,7 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
+  if (act === 'debNota') { localStorage.setItem('gtc.debNota', '1'); render(); return; }
   if (act === 'concMode') { ui.concMode = el.checked; localStorage.setItem('gtc.concMode', el.checked ? '1' : '0'); render(); return; }
   if (act === 'concMov') {
     e.preventDefault(); e.stopPropagation();
@@ -1458,7 +1466,7 @@ document.addEventListener('click', async (e) => {
     if (m) store.saveMov({ ...m, conciliado: !m.conciliado });
     return;
   }
-  if (act === 'ym') { ui.ym = M.ymAdd(ui.ym, Number(el.dataset.k)); render(); }
+  if (act === 'ym') { irMes(Number(el.dataset.k)); render(); }
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   } else if (act === 'setTheme') { setTheme(el.dataset.v); }
@@ -1547,8 +1555,8 @@ $('#fab').addEventListener('click', () => openMovForm());
 document.addEventListener('keydown', (e) => {
   if ($('#layer').innerHTML || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   if (e.key === 'n' || e.key === 'N' || e.key === '+') { e.preventDefault(); if (store.isConfigured()) openMovForm(); }
-  if (e.key === 'ArrowLeft') { ui.ym = M.ymAdd(ui.ym, -1); render(); }
-  if (e.key === 'ArrowRight') { ui.ym = M.ymAdd(ui.ym, 1); render(); }
+  if (e.key === 'ArrowLeft') { irMes(-1); render(); }
+  if (e.key === 'ArrowRight') { irMes(1); render(); }
 });
 window.addEventListener('hashchange', render);
 document.addEventListener('change', (e) => {
