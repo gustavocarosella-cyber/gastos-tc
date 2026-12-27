@@ -1594,14 +1594,18 @@ async function boot() {
 boot();
 
 // La sesión de Google dura 1 hora. Antes de que venza (o si ya venció), se renueva sola
-// aprovechando un toque del usuario: sin un toque, el navegador del celular bloquea la ventana de Google.
-let lastRenew = 0;
-document.addEventListener('click', () => {
+// aprovechando un toque del usuario: sin un toque, el navegador bloquea la ventana de Google.
+// Esa ventana se ve un instante, así que solo se usa en toques donde no molesta: cambiar de pestaña,
+// Guardar o Sincronizar (nunca al abrir un gasto). Si falla, espera 10 minutos antes de reintentar.
+let lastRenew = 0, renewFails = 0;
+document.addEventListener('click', (e) => {
   const cfg = store.getConfig();
   if (cfg.demo || !cfg.clientId || !cfg.sheetId || !S.authReady() || !navigator.onLine) return;
-  if (S.tokenLeft() > 10 * 60000 || Date.now() - lastRenew < 60000) return;
+  if (!e.target.closest?.('#nav a, .actions .btn, [data-act="sync"], [data-act="ym"]')) return;
+  if (S.tokenLeft() > 8 * 60000) return;
+  if (Date.now() - lastRenew < (renewFails ? 10 * 60000 : 60000)) return;
   lastRenew = Date.now();
-  S.signIn(false).then(() => { state.needsLogin = false; store.sync(); }).catch(() => {});
+  S.signIn(false).then(() => { renewFails = 0; state.needsLogin = false; store.sync(); }).catch(() => { renewFails++; });
 }, true);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
