@@ -58,5 +58,7 @@ export function demoData() {
     cons(7, `${ymAdd(cur, -1)}-04`, 'DEV PER RG 4815 30%', 1, 1, 'ARS', -4200, 'Cargo'),
     cons(8, `${ymAdd(cur, -1)}-24`, 'PERCEP.AFIP RG 4815 30%', 1, 1, 'ARS', 4600, 'Cargo'),
   ];
-  return { leidos, consumos, movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [] };
+  // Las tildes de ejemplo son del mes en curso.
+  const concs = movs.filter((m) => m[12]).map((m) => [`${m[0]}|${cur}`, m[0], cur, m[2], m[3], '']);
+  return { concs, leidos, consumos, movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [] };
 }

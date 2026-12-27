@@ -20,6 +20,10 @@ export const SUB_COLS = ['id', 'nombre', 'movimientoId', 'estado', 'frecuencia',
 export const LEIDO_COLS = ['tarjeta', 'mes', 'cierre', 'vencimiento', 'proxCierre', 'proxVencimiento', 'totalArs', 'totalUsd', 'archivo', 'control', 'leido'];
 export const CONS_COLS = ['id', 'tarjeta', 'mes', 'fecha', 'comercio', 'cuota', 'cuotas', 'moneda', 'importe', 'titular', 'comprobante',
   'clase', 'movimientoId', 'decision', 'actualizado'];
+// Conciliaciones: una fila por gasto y mes controlado contra el resumen (que exista la fila es la tilde).
+// La columna Conciliado de Movimientos (una sola tilde por gasto) quedó de versiones anteriores: se conserva, pero no se usa.
+export const CONC_COLS = ['id', 'movimientoId', 'mes', 'tarjeta', 'comercio', 'actualizado'];
+export const concId = (movId, ym) => `${movId}|${ym}`;
 
 // Adicionales de una tarjeta, desde la columna Adicionales de Tarjetas ("Flor 9569, Nico" → ["Flor", "Nico"]).
 export const cardAdicNames = (card) => String(card?.adicionales || '').split(/[,;\n]/)
@@ -187,6 +191,8 @@ export function normCons(o) {
   return { ...o, id: String(o.id), mes: normYM(o.mes), fecha: serialToISO(o.fecha), comercio: String(o.comercio), cuota: num(o.cuota) || 1, cuotas: num(o.cuotas) || 1,
     moneda: o.moneda === 'USD' ? 'USD' : 'ARS', importe: num(o.importe), titular: o.titular || 'Titular', clase: o.clase || 'Consumo', movimientoId: String(o.movimientoId || '') };
 }
+export const normConc = (o) => ({ ...o, id: String(o.id), movimientoId: String(o.movimientoId), mes: normYM(o.mes) });
+export const concToRow = (m, ym) => [concId(m.id, ym), m.id, ym, m.tarjeta, m.comercio, new Date().toISOString()];
 export const consToRow = (c) => CONS_COLS.map((k) => c[k] ?? '');
 export const recToRow = (r) => REC_COLS.map((k) => k === 'fecha' ? (r.fecha ? isoToSerial(r.fecha) : '') : (r[k] ?? ''));
 
@@ -205,6 +211,12 @@ export function cuotaDelMes(m, ym) {
   if (m.frecuencia === 'Mensual') return n >= 1 ? m.monto : 0;
   if (m.frecuencia === 'Anual') return n >= 1 && (n - 1) % 12 === 0 ? m.monto : 0;
   return n >= 1 && n <= m.cuotas ? m.monto / m.cuotas : 0;
+}
+// ¿El banco lo cobra en el resumen `ym`? Es lo que se puede conciliar ese mes.
+// Los débitos mensuales que vinieron del Excel tienen como primer resumen el de la migración, pero ya se cobraban antes.
+export function seCobraEn(m, ym) {
+  if (cuotaDelMes(m, ym)) return true;
+  return !!m.monto && isActive(m) && m.frecuencia === 'Mensual' && m.origen === 'Migración' && !(m.hasta && ymIndex(ym) > ymIndex(m.hasta));
 }
 export function cuotasRestantes(m, ym) {
   if (m.frecuencia !== 'Única') return null;

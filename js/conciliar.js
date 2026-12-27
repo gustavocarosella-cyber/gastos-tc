@@ -1,6 +1,6 @@
 // Compara un resumen leído (hojas "Resúmenes leídos" y "Consumos leídos") con los movimientos cargados.
 // Solo calcula: no guarda nada. Los cambios los confirma el usuario desde la app.
-import { ymIndex, ymAdd, cuotaN, cuotaDelMes, isActive, isAdicional } from './model.js';
+import { ymIndex, ymAdd, cuotaN, cuotaDelMes, seCobraEn, isActive, isAdicional } from './model.js';
 
 const TOL = 0.021;        // mismo importe
 const TOL_CUOTA = 1;      // redondeo de cuotas: se acepta como igual
@@ -90,7 +90,8 @@ function enOtraTarjeta(movs, tarjeta, { fecha, moneda, cuota, cuotas }) {
 }
 
 // ultimoSinHistoria: hasta ese mes, lo que ya terminó no se cargó a propósito (quedó en el Excel viejo).
-export function comparar({ movs, consumos, tarjeta, mes, leido = null, ultimoSinHistoria = '2026-12' }) {
+// conciliado(m): si el gasto ya está tildado en ese mes.
+export function comparar({ movs, consumos, tarjeta, mes, leido = null, conciliado = () => false, ultimoSinHistoria = '2026-12' }) {
   const todas = consumos.filter((c) => c.tarjeta === tarjeta && c.mes === mes);
   const lineas = todas.filter((c) => c.clase === 'Consumo');
   const cargos = todas.filter((c) => c.clase === 'Cargo');
@@ -131,15 +132,13 @@ export function comparar({ movs, consumos, tarjeta, mes, leido = null, ultimoSin
   }
   for (const m of propios) {
     if (usados.has(m.id) || sinCobroOk.has(m.id) || !isActive(m)) continue;
-    // Los débitos que vinieron del Excel tienen como primer resumen el de la migración: se comparan igual.
-    const viejo = m.frecuencia === 'Mensual' && m.origen === 'Migración' && !(m.hasta && ymIndex(mes) > ymIndex(m.hasta));
-    if (!cuotaDelMes(m, mes) && !viejo) continue;
+    if (!seCobraEn(m, mes)) continue;
     // Comprado después del cierre de este resumen: la primera cuota va en el siguiente.
     const tarde = m.frecuencia === 'Única' && leido?.cierre && m.fecha > leido.cierre && (!leido.proxCierre || m.fecha <= leido.proxCierre);
     r.noVino.push({ m, cambio: tarde ? { primerResumen: ymAdd(mes, 1) } : null, otra: m.frecuencia === 'Única' ? enOtraTarjeta(movs, tarjeta, { fecha: m.fecha, moneda: m.moneda, cuota: cuotaDe(m), cuotas: m.cuotas }) : null });
   }
   r.pendientes = r.revisar.length + r.falta.length + r.noVino.length;
-  r.sinTildar = r.ok.filter((x) => !x.m.conciliado);
+  r.sinTildar = r.ok.filter((x) => !conciliado(x.m));
   return r;
 }
 

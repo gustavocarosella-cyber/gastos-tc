@@ -293,7 +293,7 @@ function movItem(m, ym = ui.ym, opts = {}) {
   // Compras: fecha y cuota van en el renglón del comercio ("18/12/2026 - Cuota 1 de 6").
   let fCompra = '';
   if (m.frecuencia === 'Única') {
-    const partes = [m.fecha ? fechaVer(m.fecha) : '', m.cuotas > 1 ? sub : ''].filter(Boolean);
+    const partes = [m.fecha ? fechaVer(m.fecha) : '', m.cuotas > 1 ? sub : n < 1 ? `Resumen de ${M.ymLabel(m.primerResumen)}` : ''].filter(Boolean);
     if (m.cuotas > 1) sub = '';
     if (partes.length) fCompra = ` <span class="t1-fecha">${esc(partes.join(' - '))}</span>`;
   }
@@ -303,12 +303,14 @@ function movItem(m, ym = ui.ym, opts = {}) {
       ? `<b class="num ${m.monto < 0 ? 'neg' : ''}"><span class="cuo-n">${m.cuotas} x</span> ${money(m.monto / m.cuotas, m.moneda, true)}</b><span class="tiny muted">TOTAL ${money(m.monto, m.moneda, true)}</span>`
       : `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`)
     : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
-  // Modo conciliar (Movimientos): una tilde para marcar "Conciliado con el resumen" sin abrir el gasto.
-  const chk = ui.concMode && (location.hash || '').startsWith('#/movimientos')
-    ? `<span class="conc-chk ${m.conciliado ? 'on' : ''}" data-act="concMov" data-id="${esc(m.id)}" role="checkbox" aria-checked="${!!m.conciliado}" title="Conciliado con el resumen">${m.conciliado ? '✓' : ''}</span>` : '';
+  // Modo conciliar (Movimientos): una tilde por mes, sin abrir el gasto. Si ese mes no se cobra, no hay nada que tildar.
+  const conc = store.estaConciliado(m, ym);
+  const chk = !ui.concMode || !(location.hash || '').startsWith('#/movimientos') ? ''
+    : !conc && !M.seCobraEn(m, ym) ? '<span class="conc-chk no" aria-hidden="true"></span>'
+      : `<span class="conc-chk ${conc ? 'on' : ''}" data-act="concMov" data-id="${esc(m.id)}" role="checkbox" aria-checked="${conc}" title="Conciliado en el resumen de ${M.ymLabel(ym)}">${conc ? '✓' : ''}</span>`;
   return `<button class="item ${M.isActive(m) ? '' : 'inactive'}${adicAttr(m)}" data-act="edit" data-id="${esc(m.id)}">
     ${chk}<span class="ic" style="background:color-mix(in srgb, ${esc(cat.color || '#999')} 18%, transparent)">${esc(cat.icono || '•')}</span>
-    <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${fCompra}${m.conciliado ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
+    <span class="main"><span class="t1">${esc(m.comercio || m.detalle || '(sin comercio)')}${fCompra}${conc ? ' <span class="badge good">✓</span>' : ''}${!M.isActive(m) ? ` <span class="badge">${esc(m.estado)}</span>` : ''}</span>
       ${(() => { const t2 = [m.detalle && m.detalle !== '?' ? m.detalle : '', sub].filter(Boolean).join(' · '); return t2 ? `<span class="t2">${esc(t2)}</span>` : ''; })()}</span>
     <span class="right">${right}</span>
   </button>`;
@@ -370,8 +372,8 @@ function filteredMovs() {
     if (f.quien === 'Titular' && M.isAdicional(m)) return false;
     if (f.quien === '*' && !M.isAdicional(m)) return false;
     if (f.quien && f.quien !== 'Titular' && f.quien !== '*' && String(m.adicional || '').toLowerCase() !== f.quien.toLowerCase()) return false;
-    if (f.conc === 'no' && m.conciliado) return false;
-    if (f.conc === 'si' && !m.conciliado) return false;
+    if (f.conc === 'no' && (store.estaConciliado(m, ui.ym) || !M.seCobraEn(m, ui.ym))) return false;
+    if (f.conc === 'si' && !store.estaConciliado(m, ui.ym)) return false;
     if (f.detalle === 'vacio' && String(m.detalle || '').trim() && m.detalle.trim() !== '?') return false;
     if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym, mesInicial())) return false;
     if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
@@ -384,7 +386,11 @@ function filteredMovs() {
 function viewMovimientos() {
   const f = ui.movFilter;
   const list = filteredMovs();
-  const recur = list.filter((m) => m.frecuencia !== 'Única');
+  // Débitos que no se cobran en el mes que se mira (los anuales, casi siempre): van aparte, plegados salvo al buscar.
+  const cobra = (m) => M.seCobraEn(m, ui.ym) || store.estaConciliado(m, ui.ym);
+  const debitos = list.filter((m) => m.frecuencia !== 'Única');
+  const recur = debitos.filter(cobra), sinCobro = debitos.filter((m) => !cobra(m));
+  const verSinCobro = !!ui.showTable.sinCobro || !!f.q.trim();
   const asc = f.orden === 'asc';
   const compras = list.filter((m) => m.frecuencia === 'Única').sort((a, b) => asc ? (a.fecha || '').localeCompare(b.fecha || '') : (b.fecha || '').localeCompare(a.fecha || ''));
   const groups = new Map();
@@ -410,6 +416,7 @@ function viewMovimientos() {
     </div>
     <div class="list">
       ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
+      ${sinCobro.length ? `<button type="button" class="group-h group-toggle" data-act="table" data-id="sinCobro" aria-expanded="${verSinCobro}"><span><i class="caret">${verSinCobro ? '▾' : '▸'}</i>Débitos que no se cobran en ${M.ymLabel(ui.ym)}</span><span>${sinCobro.length}</span></button>${verSinCobro ? sinCobro.map((m) => movItem(m, ui.ym, { total: true })).join('') : ''}` : ''}
       ${[...groups.entries()].map(([k, ms]) => `<div class="group-h"><span>${k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true)}</span><span>${ms.length}</span></div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
       ${list.length ? '' : '<div class="empty"><span class="e-ico">🔍</span>No hay movimientos con estos filtros.</div>'}
     </div>`;
@@ -539,7 +546,7 @@ function fechaNota(card, campo, dia) {
   if (M.fechasDe(card, ui.ym)?.[campo]) return ' <span class="tiny muted">(según el resumen)</span>';
   return dia ? '' : ' <span class="tiny muted">(estimado)</span>';
 }
-const compararCard = (tarjeta, mes) => C.comparar({ movs: state.movs, consumos: state.consumos, tarjeta, mes, leido: leidoDe(tarjeta, mes) });
+const compararCard = (tarjeta, mes) => C.comparar({ movs: state.movs, consumos: state.consumos, tarjeta, mes, leido: leidoDe(tarjeta, mes), conciliado: (m) => store.estaConciliado(m, mes) });
 const leidoDe = (tarjeta, mes) => state.leidos.find((l) => l.tarjeta === tarjeta && l.mes === mes);
 const pesificadoEn = (tarjeta, mes) => !!state.resumenes.find((x) => x.tarjeta === tarjeta && x.mes === mes)?.pesificado;
 const devolucionDe = (tarjeta, mes) => {
@@ -656,7 +663,7 @@ function accionComparar(act, id) {
   const card = state.cards.find((c) => c.id === id);
   if (act === 'cmpTildar') {
     const r = compararCard(card.nombre, ui.ym);
-    store.conciliarMovs(r.sinTildar.map((x) => x.m.id)); toast(`${r.sinTildar.length} gastos tildados como conciliados`);
+    store.conciliar(r.sinTildar.map((x) => x.m), ui.ym); toast(`${r.sinTildar.length} gastos conciliados en ${M.ymLabel(ui.ym)}`);
   } else if (act === 'cmpCerrar') { store.saveResumen(card.nombre, ui.ym, { conciliado: true }); toast('Resumen marcado como conciliado'); }
   else if (act === 'cmpFechas') openFechasForm(leidoDe(card.nombre, ui.ym));
   else if (act === 'cmpFixAll') {
@@ -973,6 +980,8 @@ function openMovForm(existing, base) {
     primerResumen: '', conciliado: false, estado: 'Activo', notas: '', adicional: '',
   };
   if (f.adicional === 'Titular') f.adicional = '';
+  // La tilde es del resumen que se está mirando. Un gasto agregado desde la comparación nace tildado.
+  const mesConc = ui.ym, tildado = existing ? store.estaConciliado(existing, mesConc) : !!base?.conciliado;
   let manualPrimer = !isNew || !!base;
   let manualCat = !isNew;
   let sug = store.comercioSugerencias();
@@ -1012,7 +1021,7 @@ function openMovForm(existing, base) {
         <div class="field"><label>Estado</label><select class="input" id="fEstado">${M.ESTADOS.map((e) => `<option ${e === f.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
         <div class="field"><label>Tipo contable</label><select class="input" id="fTipoExt">${M.TIPOS.map((e) => `<option ${e === f.tipo ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
       </div>
-      <label class="switch"><span>Conciliado con el resumen</span><input type="checkbox" id="fConc" ${f.conciliado ? 'checked' : ''}></label>
+      <label class="switch" id="fConcRow"><span>Conciliado en el resumen de ${M.ymLabel(mesConc)}</span><input type="checkbox" id="fConc" ${tildado ? 'checked' : ''}></label>
       <div class="field"><label>Notas</label><textarea class="input" id="fNotas" rows="2">${esc(f.notas)}</textarea></div>
     </details>
     <div class="actions">
@@ -1044,6 +1053,8 @@ function openMovForm(existing, base) {
       }
       if (primer) h += `${tk === 'compra' && n > 1 ? 'Primera cuota' : 'Entra'} en el resumen de <b>${M.ymLabel(primer, true)}</b>`;
       $('#fHint', sh).innerHTML = h;
+      const cobra = M.seCobraEn({ ...f, monto: v || 1, frecuencia: tk === 'mensual' ? 'Mensual' : tk === 'anual' ? 'Anual' : 'Única', cuotas: n, primerResumen: primer, estado: $('#fEstado', sh).value }, mesConc);
+      $('#fConcRow', sh).classList.toggle('hidden', !cobra && !tildado);
     };
 
     $('#fMoneda', sh).addEventListener('click', (e) => {
@@ -1198,7 +1209,7 @@ function openMovForm(existing, base) {
         ...f, monto: Math.round(v * 100) / 100, tipo,
         comercio: com.value.trim().toUpperCase(), detalle: $('#fDetalle', sh).value.trim(),
         fecha: $('#fFecha', sh).value, primerResumen: $('#fPrimer', sh).value || M.primerResumenPara(f.fecha || M.todayISO(), cardOf(f.tarjeta)),
-        estado: $('#fEstado', sh).value, conciliado: $('#fConc', sh).checked, notas: $('#fNotas', sh).value.trim(),
+        estado: $('#fEstado', sh).value, conciliado: !!existing?.conciliado, notas: $('#fNotas', sh).value.trim(),
         categoria: f.categoria || '', adicional: f.adicional || 'Titular', cuotas: f.frecuencia === 'Única' ? (Number(f.cuotas) || 1) : 1,
       };
     };
@@ -1217,6 +1228,8 @@ function openMovForm(existing, base) {
       const m = collect(); if (!m) return;
       const canc = subCanceladaPara(m);
       const saved = store.saveMov(m);
+      const conc = $('#fConc', sh).checked;
+      if (conc !== (existing ? tildado : false) && (!conc || M.seCobraEn(saved, mesConc))) store.conciliar([saved], mesConc, conc);
       if (canc && !again) {
         closeSheet();
         toast(`Ojo: ${canc.nombre} está cancelada y figura este cobro`, { label: 'Reclamar', fn: () => openRecForm({ fecha: saved.fecha || M.todayISO(), tarjeta: saved.tarjeta, producto: saved.comercio, motivo: `Cobro de suscripción cancelada el ${fechaVer(canc.s.fechaCancelacion)}`, moneda: saved.moneda, monto: saved.monto, reintegrado: 0, estado: 'Abierto', notas: '', movimientoId: saved.id }) }, 9000);
@@ -1667,7 +1680,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'concMov') {
     e.preventDefault(); e.stopPropagation();
     const m = state.movs.find((x) => x.id === el.dataset.id);
-    if (m) store.saveMov({ ...m, conciliado: !m.conciliado });
+    if (m) store.conciliar([m], ui.ym, !store.estaConciliado(m, ui.ym));
     return;
   }
   if (act.startsWith('cmp')) { accionComparar(act, el.dataset.id); return; }

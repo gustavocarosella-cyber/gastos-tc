@@ -9,7 +9,7 @@ const CFG_KEY = 'gtc.config.v1';
 
 const listeners = new Set();
 export const state = {
-  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [], leidos: [], consumos: [],
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [], leidos: [], consumos: [], concs: [],
   lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
 };
 let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
@@ -49,6 +49,9 @@ function ingest(raw) {
   state.atajos = (raw.atajos || []).map((r) => M.rowToObj(M.ATAJO_COLS, r)).filter((a) => a.comercio);
   state.leidos = (raw.leidos || []).map((r) => M.normLeido(M.rowToObj(M.LEIDO_COLS, r))).filter((l) => l.tarjeta && l.mes);
   state.consumos = (raw.consumos || []).map((r) => M.normCons(M.rowToObj(M.CONS_COLS, r))).filter((c) => c.id && c.tarjeta);
+  // Copia local de una versión anterior (sin esta hoja): hasta sincronizar, vale la tilde vieja, que era de diciembre 2026.
+  state.concs = (raw.concs || state.movs.filter((m) => m.conciliado && M.seCobraEn(m, '2026-12')).map((m) => M.concToRow(m, '2026-12')))
+    .map((r) => M.normConc(M.rowToObj(M.CONC_COLS, r))).filter((c) => c.movimientoId && c.mes);
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
   linkHasta();
@@ -67,9 +70,10 @@ function linkHasta() {
 function applyLocal(op) {
   const def = S.SHEETS[op.sheet];
   const list = state[op.sheet];
-  const norm = { movs: M.normMov, cards: M.normCard, resumenes: M.normRes, reclamos: M.normRec, leidos: M.normLeido, consumos: M.normCons }[op.sheet] || ((x) => x);
+  const norm = { movs: M.normMov, cards: M.normCard, resumenes: M.normRes, reclamos: M.normRec, leidos: M.normLeido, consumos: M.normCons, concs: M.normConc }[op.sheet] || ((x) => x);
   const keyOf = (o) => def.key(def.cols.map((c) => o[c]));
   if (op.type === 'patch') { for (const o of list) if (op.ids.includes(keyOf(o))) Object.assign(o, op.set); return; }
+  if (op.type === 'add') { for (const r of op.rows) applyLocal({ sheet: op.sheet, type: 'upsert', key: def.key(r), row: r }); return; }
   const i = list.findIndex((o) => keyOf(o) === op.key);
   if (op.type === 'delete') { if (i >= 0) list.splice(i, 1); if (op.sheet === 'subs') linkHasta(); return; }
   const obj = norm(M.rowToObj(def.cols, op.row));
@@ -174,10 +178,13 @@ export function saveMov(m) {
   localStorage.setItem('gtc.lastCard', mov.tarjeta);
   return mov;
 }
-// Tilda varios gastos como conciliados en una sola escritura.
-export function conciliarMovs(ids) {
-  if (!ids.length) return;
-  enqueue({ sheet: 'movs', type: 'patch', key: `patch:${M.newId('')}`, ids, set: { conciliado: true, actualizado: new Date().toISOString() } });
+// Conciliado: cada gasto tiene una tilde por mes.
+export const estaConciliado = (m, mes) => state.concs.some((c) => c.id === M.concId(m.id, mes));
+export function conciliar(movs, mes, si = true) {
+  if (!si) { movs.forEach((m) => enqueue({ sheet: 'concs', type: 'delete', key: M.concId(m.id, mes) })); return; }
+  const rows = movs.filter((m) => !estaConciliado(m, mes)).map((m) => M.concToRow(m, mes));
+  if (rows.length === 1) enqueue({ sheet: 'concs', type: 'upsert', key: rows[0][0], row: rows[0] });
+  else if (rows.length) enqueue({ sheet: 'concs', type: 'add', key: `add:${M.newId('')}`, rows });
 }
 // Decisión sobre un consumo leído del resumen (vincular, ignorar, dejar así).
 export function saveConsumo(c, patch) {
