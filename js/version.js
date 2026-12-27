@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.71';
+export const VERSION = '1.72';
 export const FECHA = '2026-12-27';
 export const NOVEDADES = [
+  'Inicio: textos más claros en el recuadro «A pagar».',
   'A pagar: si el resumen de una tarjeta ya está leído, se muestra su total real. Si todavía no, dice «Calculado».',
   'Resúmenes › Comparar con lo cargado: cada tarjeta muestra también si el resumen ya está conciliado o falta conciliar.',
   'Cambios sin subir: cartel fijo arriba, aviso al cerrar la app y un cambio viejo ya no pisa uno más nuevo de otro dispositivo.',
