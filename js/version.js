@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.40';
+export const VERSION = '1.41';
 export const FECHA = '2026-12-26';
 export const NOVEDADES = [
+  'Reclamos y reintegros ahora es una pestaña propia, entre Suscripciones y Más.',
   'Suscripción cancelada: eligís el último resumen con cobro y el débito deja de sumar desde el siguiente (en la app y en la planilla).',
   'Aviso si cargás un gasto de una suscripción cancelada, con opción de crear el reclamo.',
   'Nueva pestaña Suscripciones: total por mes, próximos cobros, estados, aviso antes de renovar, ícono, vía de contratación, forma de pago, cuenta y botón al gestor de contraseñas.',

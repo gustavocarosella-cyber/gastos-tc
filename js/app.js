@@ -55,13 +55,14 @@ const I = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
   subs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/><path d="M12 8v4l2.5 2"/></svg>',
+  recl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M12 7.5v4M12 14h.01"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>',
 };
 
 // ---------- estructura ----------
 const ROUTES = [
   ['#/', 'Inicio', I.home], ['#/tarjetas', 'Tarjetas', I.card], ['#/movimientos', 'Movimientos', I.list],
-  ['#/cuotas', 'Cuotas', I.cuotas], ['#/resumenes', 'Resúmenes', I.doc], ['#/suscripciones', 'Suscripciones', I.subs], ['#/mas', 'Más', I.more],
+  ['#/cuotas', 'Cuotas', I.cuotas], ['#/resumenes', 'Resúmenes', I.doc], ['#/suscripciones', 'Suscripciones', I.subs], ['#/reclamos', 'Reclamos', I.recl], ['#/mas', 'Más', I.more],
 ];
 
 function renderChrome() {
@@ -106,6 +107,7 @@ function render() {
   else if (r.startsWith('#/cuotas')) html = viewCuotas();
   else if (r.startsWith('#/resumenes')) html = viewResumenes();
   else if (r.startsWith('#/suscripciones')) html = viewSuscripciones();
+  else if (r.startsWith('#/reclamos')) html = viewReclamos();
   else if (r.startsWith('#/mas')) html = viewMas();
   else html = viewInicio();
   const y = window.scrollY;
@@ -486,9 +488,22 @@ function viewResumenes() {
   return head + banner + (ui.res.showConfig ? setup : '') + filters + body;
 }
 
+function viewReclamos() {
+  const abiertos = state.reclamos.filter((r) => r.estado !== 'Cerrado').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const cerrados = state.reclamos.filter((r) => r.estado === 'Cerrado').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const pend = { ARS: 0, USD: 0 };
+  for (const r of abiertos) pend[r.moneda === 'USD' ? 'USD' : 'ARS'] += (Number(r.monto) || 0) - (Number(r.reintegrado) || 0);
+  const item = (r) => `<button class="item" data-act="editRec" data-id="${esc(r.id)}"><span class="ic">${r.estado === 'Cerrado' ? '✅' : '⏳'}</span><span class="main"><span class="t1">${esc(r.producto)}</span><span class="t2">${esc([fecha(r.fecha), shortCard(r.tarjeta), r.motivo].filter(Boolean).join(' · '))}</span></span><span class="right"><b class="num">${money(r.estado === 'Cerrado' ? r.monto : r.monto - r.reintegrado, r.moneda)}</b><span class="tiny muted">${r.estado === 'Cerrado' ? (Number(r.reintegrado) ? `reintegrado ${money(r.reintegrado, r.moneda)}` : 'cerrado') : 'pendiente'}</span></span></button>`;
+  return `<div class="page-title"><h1>Reclamos y reintegros</h1><span class="spacer"></span><button class="btn ghost" data-act="newRec">+ Nuevo</button></div>
+    ${abiertos.length ? `<div class="alert info"><span class="ico">⏳</span><div><b>${abiertos.length} reclamo${abiertos.length === 1 ? '' : 's'} abierto${abiertos.length === 1 ? '' : 's'}</b><span class="small muted">Pendiente de reintegro: ${[pend.ARS ? money(pend.ARS) : '', pend.USD ? money(pend.USD, 'USD') : ''].filter(Boolean).join(' + ') || money(0)}</span></div></div>` : ''}
+    <div class="section"><h2>Abiertos</h2></div>
+    <div class="list">${abiertos.map(item).join('') || '<div class="empty">No hay reclamos abiertos.</div>'}</div>
+    ${cerrados.length ? `<button type="button" class="group-h group-toggle" data-act="table" data-id="recs" aria-expanded="${!!ui.showTable.recs}" style="margin-top:14px"><span><i class="caret">${ui.showTable.recs ? '▾' : '▸'}</i>Cerrados</span><span>${cerrados.length}</span></button>
+      ${ui.showTable.recs ? `<div class="list">${cerrados.map(item).join('')}</div>` : ''}` : ''}`;
+}
+
 function viewMas() {
   const cfg = store.getConfig();
-  const abiertos = state.reclamos.filter((r) => r.estado !== 'Cerrado');
   const cots = ['Oficial', 'Tarjeta', 'Blue', 'Bolsa', 'Contado con liquidación'].map((n) => state.cots.find((c) => c.nombre === n)).filter(Boolean);
   const fechaCot = state.cots.find((c) => c.nombre === 'Oficial')?.fecha;
   return `<div class="page-title"><h1>Más</h1></div>
@@ -497,12 +512,6 @@ function viewMas() {
         <div class="section" style="margin-top:0"><h2>Dólar</h2><button class="link" data-act="refreshCot">Actualizar</button></div>
         <dl class="kv-list">${cots.map((c) => `<dt>${esc(c.nombre)}</dt><dd class="num">${money(Number(c.venta), 'ARS', true)}</dd>`).join('')}</dl>
         <p class="tiny muted">${fechaCot ? `Actualizado: ${esc(new Date(fechaCot).toLocaleString('es-AR'))}` : ''} · Fuente: dolarapi.com</p>
-      </div>
-      <div class="panel">
-        <div class="section" style="margin-top:0"><h2>Reclamos y reintegros</h2><button class="link" data-act="newRec">+ Nuevo</button></div>
-        ${abiertos.length ? abiertos.map((r) => `<button class="item" style="padding:10px 0" data-act="editRec" data-id="${esc(r.id)}"><span class="main"><span class="t1">${esc(r.producto)}</span><span class="t2">${esc(r.tarjeta)} · ${esc(r.motivo)}</span></span><span class="right"><b class="num">${money(r.monto - r.reintegrado, r.moneda)}</b><span class="tiny muted">pendiente</span></span></button>`).join('') : '<p class="muted small">No hay reclamos abiertos.</p>'}
-        <button class="table-toggle" data-act="table" data-id="recs">${ui.showTable.recs ? 'Ocultar cerrados' : `Ver todos (${state.reclamos.length})`}</button>
-        ${ui.showTable.recs ? state.reclamos.filter((r) => r.estado === 'Cerrado').map((r) => `<button class="item" style="padding:8px 0" data-act="editRec" data-id="${esc(r.id)}"><span class="main"><span class="t1 small">${esc(r.producto)}</span><span class="t2">${esc(r.tarjeta)} · ${esc(fecha(r.fecha))}</span></span><span class="right small num">${money(r.monto, r.moneda)}</span></button>`).join('') : ''}
       </div>
       <div class="panel">
         <div class="section" style="margin-top:0"><h2>Cuenta y planilla</h2></div>
