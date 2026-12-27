@@ -172,7 +172,7 @@ function viewWelcome() {
 // De dónde sale el total a pagar: resúmenes leídos, gastos cargados o una mezcla.
 function fuenteTotal(g) {
   const t = (n) => `${n} tarjeta${n === 1 ? '' : 's'}`;
-  if (!g.leidas) return 'Calculado con los gastos cargados';
+  if (!g.leidas) return 'Cálculo estimado con los consumos cargados';
   return `✓ Total real del resumen en ${t(g.leidas)}${g.calculadas ? ` · calculado en ${t(g.calculadas)}` : ''}`;
 }
 const usdTxt = (v) => (v < 0 ? `${money(-v, 'USD')} a favor` : money(v, 'USD'));
@@ -181,7 +181,7 @@ function heroBlock(g) {
   const oficial = M.cotizacion(state.cots, 'Oficial');
   return `<section class="hero">
     <div class="glow"></div>
-    <div class="eyebrow">A PAGAR · VENCIMIENTO ${M.ymLabel(ui.ym, true).toUpperCase()}</div>
+    <div class="eyebrow">A PAGAR · VENCIMIENTOS ${M.ymLabel(ui.ym, true).toUpperCase()}</div>
     <div class="big num">${money(g.pesos)}</div>
     <div class="fuente">${fuenteTotal(g)}</div>
     <div class="row">
