@@ -424,7 +424,8 @@ details.more summary::-webkit-details-marker { display: none; }
 .small-btn { padding: 7px 12px; font-size: 13px; cursor: pointer; }
 .sub-linked { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); margin-bottom: 12px; display: grid; gap: 4px; }
 .sub-linked .link { justify-self: start; background: none; border: 0; color: var(--accent); font-weight: 600; padding: 0; cursor: pointer; }
-.sub-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.sub-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
+.sub-tools #sDel { grid-column: 1 / -1; justify-self: center; }
 .danger-txt { color: var(--critical); }
 .crop-layer { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: grid; place-items: center; }
 .crop-card { background: var(--surface-1); border-radius: 20px; padding: 18px; display: grid; gap: 12px; justify-items: center; width: min(320px, 92vw); }
