@@ -569,7 +569,7 @@ const DIF_TXT = {
 };
 const lineaTit = (l) => `${esc(l.comercio)} <span class="t1-fecha">${esc([l.fecha ? fechaVer(l.fecha) : '', l.cuotas > 1 ? `Cuota ${l.cuota} de ${l.cuotas}` : ''].filter(Boolean).join(' - '))}</span>`;
 const cmpRow = (tit, sub, importe, moneda, botones, adic) => `<div class="cmp-row"${adic ? ` style="border-left:3px solid ${esc(adicColor(adic))}"` : ''}>
-    <div class="cmp-top"><div class="cmp-main"><div class="cmp-t1">${tit}</div>${sub ? `<div class="cmp-t2">${sub}</div>` : ''}</div><b class="num">${money(importe, moneda)}</b></div>
+    <div class="cmp-top"><div class="cmp-main"><div class="cmp-t1">${tit}${adic ? ` <span class="cmp-adic" style="color:${esc(adicColor(adic))}">${esc(adic)}</span>` : ''}</div>${sub ? `<div class="cmp-t2">${sub}</div>` : ''}</div><b class="num">${money(importe, moneda)}</b></div>
     ${botones ? `<div class="cmp-btns">${botones}</div>` : ''}</div>`;
 const adicDe = (t) => (t && t !== 'Titular' ? t : '');
 const movTxt = (m) => esc([m.comercio, m.detalle && m.detalle !== '?' ? m.detalle : ''].filter(Boolean).join(' · '));
