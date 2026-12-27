@@ -62,7 +62,10 @@ export function primerResumenPara(fechaISO, card) {
   const cierre = Number(card?.diaCierre) || DEFAULT_CIERRE;
   let base = y * 12 + (m - 1);
   if (d > cierre) base += 1;          // cerró: pasa al resumen siguiente
-  return ymFromIndex(base + 1);       // vence el mes posterior al cierre
+  // Si el día de vencimiento es posterior al de cierre, vence en el mismo mes que cierra (Supervielle: 8 y 18);
+  // si no, en el mes siguiente (Nación: 23 y 5).
+  const vto = Number(card?.diaVencimiento) || DEFAULT_VTO;
+  return ymFromIndex(vto > cierre ? base : base + 1);
 }
 
 // ---------- fechas seriales de Sheets ----------
