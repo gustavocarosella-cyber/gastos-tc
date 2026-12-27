@@ -361,7 +361,7 @@ function filteredMovs() {
     if (f.conc === 'no' && m.conciliado) return false;
     if (f.conc === 'si' && !m.conciliado) return false;
     if (f.detalle === 'vacio' && String(m.detalle || '').trim() && m.detalle.trim() !== '?') return false;
-    if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym)) return false;
+    if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym, mesInicial())) return false;
     if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
     if (f.vista === 'revisar' && !(m.notas || '').toLowerCase().includes('revisar') && m.detalle !== '?') return false;
     if (qq && !`${m.comercio} ${m.detalle} ${m.notas} ${m.tarjeta}`.toLowerCase().includes(qq)) return false;
