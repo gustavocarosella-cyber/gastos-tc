@@ -18,9 +18,13 @@ const ui = {
 };
 
 // ---------- formato ----------
-const fARS0 = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+// Todos los importes con 2 decimales y separador de miles (pedido de Gustavo).
+const fARS0 = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fARS2 = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fUSD = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+const fUSD = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Importe para un campo editable: 45.779,10
+const fIn = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const montoIn = (v) => (v === '' || v == null || isNaN(Number(v))) ? '' : fIn.format(Number(v));
 const money = (v, cur = 'ARS', dec = false) => (cur === 'USD' ? fUSD : dec ? fARS2 : fARS0).format(v || 0).replace('US$', 'USD ');
 const compact = (v) => {
   const a = Math.abs(v);
@@ -747,14 +751,14 @@ function openMovForm(existing) {
   let manualCat = !isNew;
   let sug = store.comercioSugerencias();
   let editSug = false;
-  const montoStr = existing ? String(Math.abs(existing.monto)).replace('.', ',') : '';
+  const montoStr = existing ? montoIn(Math.abs(existing.monto)) : '';
   const cuotaOpts = [1, 3, 6, 9, 12, 18, 24];
 
   openSheet(`
     <h3>${isNew ? 'Nuevo gasto' : 'Editar movimiento'}</h3>
     <div class="field">
       <div class="amount-box"><span class="cur" id="fCurSym">${f.moneda === 'USD' ? 'US$' : '$'}</span>
-        <input id="fMonto" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(montoStr)}" aria-label="Monto total">
+        <input id="fMonto" data-monto inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(montoStr)}" aria-label="Monto total">
         <div class="seg" id="fMoneda"><button type="button" data-v="ARS" class="${f.moneda === 'ARS' ? 'on' : ''}">ARS</button><button type="button" data-v="USD" class="${f.moneda === 'USD' ? 'on' : ''}">USD</button></div>
       </div>
       <div class="hint" id="fHint"></div>
@@ -1028,8 +1032,8 @@ function openPesificar(cardName) {
   openSheet(`<h3>Saldo en dólares pesificado</h3>
     <p class="muted small">${esc(cardName)} · resumen ${M.ymLabel(ui.ym, true)} · <b>${money(usd, 'USD')}</b></p>
     <div class="row2">
-      <div class="field"><label>Cotización aplicada</label><input class="input" id="pCot" inputmode="decimal" value="${String(r.res?.cotizacion || tarjeta).replace('.', ',')}"></div>
-      <div class="field"><label>O monto real cobrado (ARS)</label><input class="input" id="pReal" inputmode="decimal" value="${r.res?.montoReal ? String(r.res.montoReal).replace('.', ',') : ''}" placeholder="Opcional"></div>
+      <div class="field"><label>Cotización aplicada</label><input class="input" id="pCot" data-monto inputmode="decimal" value="${montoIn(r.res?.cotizacion || tarjeta)}"></div>
+      <div class="field"><label>O monto real cobrado (ARS)</label><input class="input" id="pReal" data-monto inputmode="decimal" value="${r.res?.montoReal ? montoIn(r.res.montoReal) : ''}" placeholder="Opcional"></div>
     </div>
     <div class="panel" style="padding:14px"><dl class="kv-list">
       <dt>Te hubiera costado (oficial)</dt><dd class="num" id="pOf">${money(usd * oficial, 'ARS', true)}</dd>
@@ -1084,8 +1088,8 @@ function openRecForm(rec) {
     <div class="row2"><div class="field"><label>Tarjeta</label><select class="input" id="rTar">${[...new Set([r.tarjeta, ...state.cards.map((c) => c.nombre)])].filter(Boolean).map((n) => `<option ${n === r.tarjeta ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       <div class="field"><label>Fecha</label><input class="input" type="date" id="rFecha" value="${esc(r.fecha)}"></div></div>
     <div class="field"><label>Motivo</label><input class="input" id="rMot" value="${esc(r.motivo)}" placeholder="Fraude, compra cancelada, cobro duplicado…"></div>
-    <div class="row2"><div class="field"><label>Monto reclamado</label><input class="input" id="rMonto" inputmode="decimal" value="${esc(String(r.monto).replace('.', ','))}"></div>
-      <div class="field"><label>Reintegrado</label><input class="input" id="rReint" inputmode="decimal" value="${esc(String(r.reintegrado).replace('.', ','))}"></div></div>
+    <div class="row2"><div class="field"><label>Monto reclamado</label><input class="input" id="rMonto" data-monto inputmode="decimal" value="${esc(montoIn(r.monto))}"></div>
+      <div class="field"><label>Reintegrado</label><input class="input" id="rReint" data-monto inputmode="decimal" value="${esc(montoIn(r.reintegrado))}"></div></div>
     <div class="row2"><div class="field"><label>Moneda</label><select class="input" id="rMon"><option ${r.moneda === 'ARS' ? 'selected' : ''}>ARS</option><option ${r.moneda === 'USD' ? 'selected' : ''}>USD</option></select></div>
       <div class="field"><label>Estado</label><select class="input" id="rEst"><option ${r.estado !== 'Cerrado' ? 'selected' : ''}>Abierto</option><option ${r.estado === 'Cerrado' ? 'selected' : ''}>Cerrado</option></select></div></div>
     <div class="field"><label>Notas</label><textarea class="input" id="rNotas" rows="3">${esc(r.notas)}</textarea></div>
@@ -1267,7 +1271,7 @@ function openSubForm(v) {
     ${m ? `<div class="sub-linked"><div><b class="num">${money(v.monto, v.moneda, true)}</b> ${v.frecuencia === 'Anual' ? 'por año' : 'por mes'} · ${esc(m.tarjeta)}</div>
         <span class="tiny muted">El importe, la tarjeta y la fecha salen del débito automático. Se cambian en el gasto.</span>
         <button type="button" class="link" id="sOpenMov">Abrir el gasto</button></div>`
-      : `<div class="row2"><div class="field"><label>Importe</label><input class="input" id="sMonto" inputmode="decimal" value="${esc(s.monto ? String(s.monto).replace('.', ',') : '')}"></div>
+      : `<div class="row2"><div class="field"><label>Importe</label><input class="input" id="sMonto" data-monto inputmode="decimal" value="${esc(s.monto ? montoIn(s.monto) : '')}"></div>
         <div class="field"><label>Moneda</label><select class="input" id="sMon"><option ${s.moneda !== 'USD' ? 'selected' : ''}>ARS</option><option ${s.moneda === 'USD' ? 'selected' : ''}>USD</option></select></div></div>
       <div class="row2"><div class="field"><label>Frecuencia</label><select class="input" id="sFrec"><option ${s.frecuencia !== 'Anual' ? 'selected' : ''}>Mensual</option><option ${s.frecuencia === 'Anual' ? 'selected' : ''}>Anual</option></select></div>
         <div class="field"><label>Fecha de un cobro</label><input class="input" type="date" id="sFecha" value="${esc(s.fecha || '')}"></div></div>
@@ -1281,7 +1285,7 @@ function openSubForm(v) {
       <span class="tiny muted">Desde el resumen siguiente el débito deja de sumar, en la app y en la planilla. Los resúmenes anteriores no cambian.</span></div>` : ''}
     <div class="row2"><div class="field"><label>Cuenta (usuario o mail)</label><input class="input" id="sCta" value="${esc(s.cuenta || '')}" autocomplete="off"></div>
       <div class="field"><label>Cómo entrás</label><input class="input" id="sAcc" list="dlAcc" value="${esc(s.acceso || '')}" autocomplete="off">${dl('dlAcc', SUB_ACCESOS)}</div></div>
-    <div class="row2"><div class="field"><label>Precio anterior</label><input class="input" id="sAntes" inputmode="decimal" value="${esc(s.precioAnterior ? String(s.precioAnterior).replace('.', ',') : '')}" placeholder="Para ver aumentos"></div>
+    <div class="row2"><div class="field"><label>Precio anterior</label><input class="input" id="sAntes" data-monto inputmode="decimal" value="${esc(s.precioAnterior ? montoIn(s.precioAnterior) : '')}" placeholder="Para ver aumentos"></div>
       <div class="field"><label>Link para cancelar</label><input class="input" id="sUrlC" value="${esc(s.urlCancelar || '')}" placeholder="Opcional" inputmode="url"></div></div>
     <div class="field"><label>Notas</label><textarea class="input" id="sNotas" rows="2">${esc(s.notas || '')}</textarea></div>
     <div class="sub-tools">
@@ -1518,6 +1522,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { ui.ym = M.ymAdd(ui.ym, 1); render(); }
 });
 window.addEventListener('hashchange', render);
+// Al salir de un campo de importe, se muestra con miles y 2 decimales (45.779,10).
+document.addEventListener('focusout', (e) => {
+  const el = e.target;
+  if (!el.matches?.('input[data-monto]') || !el.value.trim()) return;
+  const v = parseMonto(el.value);
+  if (!isNaN(v)) el.value = montoIn(v);
+});
 window.addEventListener('resize', () => renderChrome());
 
 async function connect(chooseAccount = false) {
