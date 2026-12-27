@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const ui = {
   ym: M.currentResumen(),
   upd: { checking: false, remote: null, error: false, at: 0 },
-  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '' },
+  movFilter: { q: '', tarjeta: '', categoria: '', vista: 'vigentes', quien: '', detalle: '' },
   showTable: {},
   res: { q: '', card: '', kind: 'resumen', loading: false, error: '', data: R.loadCache() },
 };
@@ -267,8 +267,8 @@ function movItem(m, ym = ui.ym, opts = {}) {
     else if (p?.ym) sub = `${base} · próximo en resumen de ${M.ymLabel(p.ym)}`;
     else sub = base;
   }
-  else if (m.cuotas > 1) sub = n >= 1 && n <= m.cuotas ? `Cuota ${n} de ${m.cuotas}` : n < 1 ? `Empieza ${M.ymLabel(m.primerResumen)}` : `Terminó ${M.ymLabel(M.ultimoResumen(m))}`;
-  else sub = fecha(m.fecha) || 'Un pago';
+  else if (m.cuotas > 1) sub = (m.fecha ? `Compra ${fechaVer(m.fecha)} · ` : '') + (n >= 1 && n <= m.cuotas ? `Cuota ${n} de ${m.cuotas}` : n < 1 ? `Empieza ${M.ymLabel(m.primerResumen)}` : `Terminó ${M.ymLabel(M.ultimoResumen(m))}`);
+  else sub = m.fecha ? `Compra ${fechaVer(m.fecha)}` : 'Un pago';
   const right = opts.total
     ? `<b class="num ${m.monto < 0 ? 'neg' : ''}">${money(m.monto, m.moneda, true)}</b><span class="tiny muted">${m.cuotas > 1 ? `${m.cuotas} × ${money(m.monto / m.cuotas, m.moneda, true)}` : esc(m.frecuencia === 'Única' ? '' : m.frecuencia)}</span>`
     : `<b class="num ${cuota < 0 ? 'neg' : ''}">${money(cuota || (m.frecuencia === 'Única' ? 0 : m.monto), m.moneda, true)}</b><span class="tiny muted">${opts.noCard ? esc(m.tipo !== 'Compra' ? m.tipo : '') : esc(shortCard(m.tarjeta))}</span>`;
@@ -334,6 +334,7 @@ function filteredMovs() {
     if (f.quien === 'Titular' && M.isAdicional(m)) return false;
     if (f.quien === '*' && !M.isAdicional(m)) return false;
     if (f.quien && f.quien !== 'Titular' && f.quien !== '*' && String(m.adicional || '').toLowerCase() !== f.quien.toLowerCase()) return false;
+    if (f.detalle === 'vacio' && String(m.detalle || '').trim() && m.detalle.trim() !== '?') return false;
     if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym)) return false;
     if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
     if (f.vista === 'revisar' && !(m.notas || '').toLowerCase().includes('revisar') && m.detalle !== '?') return false;
@@ -363,6 +364,7 @@ function viewMovimientos() {
       <select class="input" data-filter="tarjeta">${opt('', 'Todas las tarjetas', f.tarjeta)}${M.activeCards(state).map((c) => opt(c.nombre, c.nombre, f.tarjeta)).join('')}</select>
       <select class="input" data-filter="categoria">${opt('', 'Todas las categorías', f.categoria)}${state.cats.map((c) => opt(c.nombre, c.nombre, f.categoria)).join('')}</select>
       ${quienes.length ? `<select class="input" data-filter="quien">${opt('', 'Titular y adicionales', f.quien)}${opt('Titular', 'Solo titular', f.quien)}${quienes.length > 1 ? opt('*', 'Todos los adicionales', f.quien) : ''}${quienes.map((n) => opt(n, `Solo ${n}`, f.quien)).join('')}</select>` : ''}
+      <select class="input" data-filter="detalle">${opt('', 'Con y sin detalle', f.detalle)}${opt('vacio', 'Sin detalle', f.detalle)}</select>
     </div>
     <div class="list">
       ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
