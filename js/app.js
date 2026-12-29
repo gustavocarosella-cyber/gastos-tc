@@ -391,7 +391,7 @@ function viewTarjeta(id) {
     <div class="list">${debitos.map((l) => movItem(l.m, ui.ym, { noCard: true })).join('') || '<div class="empty">Sin débitos automáticos.</div>'}</div>`;
 }
 
-function filteredMovs() {
+function filteredMovs(vista = ui.movFilter.vista) {
   const f = ui.movFilter;
   const qq = f.q.trim().toLowerCase();
   return state.movs.filter((m) => {
@@ -404,13 +404,22 @@ function filteredMovs() {
     if (f.conc === 'no' && (store.estaConciliado(m, ui.ym) || !M.seCobraEn(m, ui.ym))) return false;
     if (f.conc === 'si' && !store.estaConciliado(m, ui.ym)) return false;
     if (f.detalle === 'vacio' && String(m.detalle || '').trim() && m.detalle.trim() !== '?') return false;
-    if (f.vista === 'vigentes' && !M.visibleEn(m, ui.ym, mesInicial())) return false;
-    if (f.vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
-    if (f.vista === 'revisar' && !(m.notas || '').toLowerCase().includes('revisar') && m.detalle !== '?') return false;
+    if (vista === 'vigentes' && !M.visibleEn(m, ui.ym, mesInicial())) return false;
+    if (vista === 'mes' && !M.cuotaDelMes(m, ui.ym)) return false;
+    if (vista === 'revisar' && !(m.notas || '').toLowerCase().includes('revisar') && m.detalle !== '?') return false;
     if (qq && !`${m.comercio} ${m.detalle} ${m.notas} ${m.tarjeta}`.toLowerCase().includes(qq)) return false;
     return true;
   });
 }
+
+// Encabezado de sección: cantidad y total. Suma el valor completo de cada consumo (no la cuota), sin los dados de baja o en pausa.
+function grupoTotal(ms) {
+  const suma = (cur) => ms.reduce((a, m) => (M.isActive(m) && (m.moneda === 'USD' ? 'USD' : 'ARS') === cur ? a + m.monto : a), 0);
+  const ars = suma('ARS'), usd = suma('USD');
+  return [Math.abs(ars) > 0.004 || Math.abs(usd) <= 0.004 ? money(ars) : '', Math.abs(usd) > 0.004 ? money(usd, 'USD') : ''].filter(Boolean)
+    .map((t) => `<span class="num">${t}</span>`).join('<span class="mas">+</span>');
+}
+const grupoCab = (tit, cant, ms, fuera = 0) => `<span class="g-tit">${tit} <small>${cant}${fuera ? ` · suma ${fuera} más que no se ve${fuera === 1 ? '' : 'n'} acá` : ''}</small></span><span class="g-tot">${grupoTotal(ms)}</span>`;
 
 function viewMovimientos() {
   const f = ui.movFilter;
@@ -428,6 +437,14 @@ function viewMovimientos() {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
+  // El total de cada mes es todo lo consumido ese mes: incluye lo que ya se terminó de pagar aunque la vista no lo muestre.
+  const delMes = new Map();
+  for (const m of f.vista === 'vigentes' || f.vista === 'mes' ? filteredMovs('todos') : list) {
+    if (m.frecuencia !== 'Única') continue;
+    const k = m.fecha ? m.fecha.slice(0, 7) : 'sin';
+    if (!delMes.has(k)) delMes.set(k, []);
+    delMes.get(k).push(m);
+  }
   const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(t)}</option>`;
   // Adicionales: los configurados y los que aparecen en gastos.
   const quienes = [...new Set([...state.adics.map((a) => a.nombre), ...state.movs.filter(M.isAdicional).map((m) => m.adicional)])];
@@ -444,9 +461,9 @@ function viewMovimientos() {
       <label class="conc-toggle"><input type="checkbox" data-act="concMode" ${ui.concMode ? 'checked' : ''}><span>Conciliar</span></label>
     </div>
     <div class="list">
-      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}"><span><i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos</span><span>${recur.length}</span></button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
-      ${sinCobro.length ? `<button type="button" class="group-h group-toggle" data-act="table" data-id="sinCobro" aria-expanded="${verSinCobro}"><span><i class="caret">${verSinCobro ? '▾' : '▸'}</i>Débitos que no se cobran en ${M.ymLabel(ui.ym)}</span><span>${sinCobro.length}</span></button>${verSinCobro ? sinCobro.map((m) => movItem(m, ui.ym, { total: true })).join('') : ''}` : ''}
-      ${[...groups.entries()].map(([k, ms]) => `<div class="group-h"><span>${k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true)}</span><span>${ms.length}</span></div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
+      ${recur.length ? `<button type="button" class="group-h group-toggle" data-act="toggleDeb" aria-expanded="${!debCerrado()}">${grupoCab(`<i class="caret">${debCerrado() ? '▸' : '▾'}</i>Débitos automáticos`, recur.length, recur)}</button>${debCerrado() ? '' : recur.map((m) => movItem(m, ui.ym, { total: true })).join('')}` : ''}
+      ${sinCobro.length ? `<button type="button" class="group-h group-toggle" data-act="table" data-id="sinCobro" aria-expanded="${verSinCobro}">${grupoCab(`<i class="caret">${verSinCobro ? '▾' : '▸'}</i>Débitos que no se cobran en ${M.ymLabel(ui.ym)}`, sinCobro.length, sinCobro)}</button>${verSinCobro ? sinCobro.map((m) => movItem(m, ui.ym, { total: true })).join('') : ''}` : ''}
+      ${[...groups.entries()].map(([k, ms]) => `<div class="group-h">${grupoCab(k === 'sin' ? 'Sin fecha' : M.ymLabel(k, true), ms.length, delMes.get(k), delMes.get(k).filter((m) => M.isActive(m) && !ms.includes(m)).length)}</div>${ms.map((m) => movItem(m, ui.ym, { total: true })).join('')}`).join('')}
       ${list.length ? '' : '<div class="empty"><span class="e-ico">🔍</span>No hay movimientos con estos filtros.</div>'}
     </div>`;
 }
