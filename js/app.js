@@ -118,6 +118,7 @@ function renderChrome() {
 
 function render() {
   renderChrome();
+  syncGate();
   if (state.pisados) { const n = state.pisados; state.pisados = 0; setTimeout(() => toast(`${n} cambio${n === 1 ? '' : 's'} viejo${n === 1 ? '' : 's'} de este dispositivo no se subi${n === 1 ? 'ó' : 'eron'}: en la planilla había una versión más nueva.`, null, 7000), 0); }
   const view = $('#view');
   if (!store.isConfigured()) { view.innerHTML = viewWelcome(); return; }
@@ -146,7 +147,7 @@ function statusBanners() {
     // Con cambios sin subir: cartel naranja que queda fijo arriba aunque bajes por la lista.
     out.push(pend
       ? `<div class="alert warn pend-sticky"><span class="ico">⬆️</span><div><b>${pend} cambio${pend === 1 ? '' : 's'} sin subir a la planilla</b><span class="small muted">Están guardados en este dispositivo. Tocá Conectar para subirlos.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`
-      : `<div class="alert info"><span class="ico">🔐</span><div><b>Conectá tu cuenta de Google</b><span class="small muted">Podés cargar igual: lo que guardes queda en este dispositivo y se sube a la planilla al conectar.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
+      : `<div class="alert info"><span class="ico">🔐</span><div><b>Conectá tu cuenta de Google</b><span class="small muted">Hasta conectar, lo que ves puede estar desactualizado y lo que cargues no se sube a la planilla.</span></div><button class="btn primary act" data-act="login">Conectar</button></div>`);
   }
   if (state.error) out.push(`<div class="alert crit"><span class="ico">⚠️</span><div><b>No se pudo sincronizar</b><span class="small muted">${esc(state.error)}</span></div>${state.errorKind === 'access' ? '<button class="btn primary act" data-act="switchAccount">Cambiar cuenta</button>' : '<button class="btn ghost act" data-act="sync">Reintentar</button>'}</div>`);
   if (state.demo) out.push(`<div class="alert info"><span class="ico">🧪</span><div><b>Estás viendo datos de ejemplo</b><span class="small muted">Nada de esto se guarda. Para usar tu planilla, entrá en Más › Cuenta y planilla.</span></div></div>`);
@@ -976,10 +977,91 @@ function closeSheet(fromPop) {
   $('.backdrop', layer)?.classList.remove('show');
   $('.sheet', layer)?.classList.remove('show');
   document.documentElement.classList.remove('sheet-open');
+  syncGate();
   setTimeout(() => { if (!$('.sheet.show', layer)) layer.innerHTML = ''; }, 220);
   if (fromPop !== true && history.state?.sheet) history.back();
 }
 window.addEventListener('popstate', () => { if ($('#layer').innerHTML) closeSheet(true); });
+
+// ---------- aviso central: falta conectar Google ----------
+// Tapa la app hasta tocar Conectar. "Solo mirar" lo cierra, pero vuelve ante cualquier intento de cargar o cambiar algo.
+// Sin internet no aparece: ahí no se puede conectar y los cambios quedan en cola.
+// pedido: lo que se quiso hacer. alConectar corre al conectar; igual corre si se insiste en cargar sin conectar.
+const gate = { visto: false, pedido: null, confirmar: false, conectando: false, renovando: false, error: '', html: '' };
+function faltaConectar() {
+  const c = store.getConfig();
+  return !state.demo && !c.demo && !!(c.clientId && c.sheetId) && navigator.onLine && (state.needsLogin || !S.isSignedIn());
+}
+function conGoogle(alConectar, igual = alConectar) {
+  if (!faltaConectar()) { alConectar(); return; }
+  Object.assign(gate, { pedido: { alConectar, igual }, confirmar: false, error: '' });
+  syncGate();
+}
+function syncGate() {
+  const box = $('#gate');
+  const falta = faltaConectar();
+  // Con un formulario abierto no se interrumpe: el aviso sale al cerrarlo.
+  const ver = falta && !gate.renovando && !$('#layer .sheet.show') && (!gate.visto || !!gate.pedido);
+  if (!falta) {
+    const p = gate.pedido;
+    Object.assign(gate, { visto: false, pedido: null, confirmar: false, error: '' });
+    if (p) setTimeout(p.alConectar, 0);
+  }
+  for (const id of ['#app', '#fab', '#layer']) $(id).inert = ver;
+  document.documentElement.classList.toggle('gate-open', ver);
+  const html = ver ? gateHtml() : '';
+  if (html === gate.html) return;
+  const nuevo = !gate.html;
+  gate.html = html; box.innerHTML = html;
+  if (nuevo && html) $('[data-gate="conectar"]', box).focus();
+}
+function gateHtml() {
+  const pend = store.pendingCount();
+  const salida = !gate.pedido ? ['mirar', 'Ahora no, solo quiero mirar']
+    : gate.confirmar ? ['igual', 'Sí, seguir sin subirlo a la planilla'] : ['confirmar', 'Seguir sin conectar'];
+  return `<div class="gate-bg"></div><div class="gate-box" role="alertdialog" aria-modal="true" aria-labelledby="gateT" aria-describedby="gateD">
+    <div class="gate-ico">🔐</div>
+    <h2 id="gateT">Falta conectar con Google</h2>
+    <p id="gateD">${gate.pedido ? 'Conectá antes de cargar o cambiar algo, así queda registrado en la planilla.' : 'Sin conectar, lo que cargues no se registra en la planilla ni se ve en tus otros dispositivos.'}</p>
+    ${pend ? `<p class="gate-pend">⬆️ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir en este dispositivo.</p>` : ''}
+    ${gate.error ? `<p class="gate-err" role="alert">${esc(gate.error)}</p>` : ''}
+    <button class="btn primary block" data-gate="conectar">${gate.conectando ? 'Conectando…' : 'Conectar'}</button>
+    ${gate.confirmar ? '<p class="small muted gate-conf">¿Seguro? Va a quedar solo en este dispositivo hasta que conectes.</p>' : ''}
+    <button class="gate-skip" data-gate="${salida[0]}">${salida[1]}</button>
+    ${gate.pedido ? '<button class="gate-skip" data-gate="mirar">Cancelar</button>' : ''}
+  </div>`;
+}
+$('#gate').addEventListener('click', async (e) => {
+  const g = e.target.closest('[data-gate]')?.dataset.gate;
+  if (g === 'conectar') { gate.error = ''; gate.confirmar = false; await connect(); }
+  else if (g === 'mirar') { Object.assign(gate, { visto: true, pedido: null, confirmar: false, error: '' }); syncGate(); }
+  else if (g === 'confirmar') { gate.confirmar = true; syncGate(); }
+  else if (g === 'igual') {
+    const p = gate.pedido;
+    Object.assign(gate, { visto: true, pedido: null, confirmar: false, error: '' }); syncGate(); p?.igual();
+  }
+});
+// Todo lo que carga o cambia datos pasa antes por el aviso (los botones de adentro de un formulario ya abierto, no).
+const ESCRIBE = ['edit', 'editSub', 'newSub', 'addSubDeb', 'pesificar', 'editCard', 'newCard', 'newRec', 'editRec', 'concMov', 'concRes', 'adicAdd', 'adicDel', 'adicCard', 'refreshCot'];
+const ESCRIBE_SEL = `#fab, .adic-color, [data-act^="cmp"], ${ESCRIBE.map((a) => `[data-act="${a}"]`).join(', ')}`;
+let pasar = false;
+document.addEventListener('click', (e) => {
+  if (pasar) return;
+  // El [data-act] más cercano manda: una fila que se edita puede tener adentro un botón que no escribe.
+  const el = e.target.closest?.('#fab, .adic-color, [data-act]');
+  if (!el || !el.matches(ESCRIBE_SEL) || !faltaConectar()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const nuevo = el.id === 'fab';
+  conGoogle(() => { if (nuevo) openMovForm(); else toast('Conectado. Ya podés seguir.'); }, () => {
+    // La lista pudo redibujarse mientras tanto: se busca el mismo botón de nuevo.
+    const igual = el.isConnected ? el : $$(`[data-act="${el.dataset.act}"]`).find((x) => ['id', 'card', 'n', 'key'].every((k) => x.dataset[k] === el.dataset[k]));
+    pasar = true;
+    try { igual?.click(); } finally { pasar = false; }
+  });
+}, true);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { gate.visto = false; syncGate(); } });
+window.addEventListener('online', () => syncGate());
+window.addEventListener('offline', () => syncGate());
 
 let toastTimer;
 function toast(msg, action, ms = 3500) {
@@ -1284,7 +1366,7 @@ function openMovForm(existing, base) {
       }
       if (again) {
         closeSheet();
-        setTimeout(() => openMovForm(), 260);
+        setTimeout(() => conGoogle(() => openMovForm()), 260);
         toast('Guardado');
       } else {
         closeSheet();
@@ -1818,8 +1900,8 @@ document.addEventListener('change', (e) => {
 
 $('#fab').addEventListener('click', () => openMovForm());
 document.addEventListener('keydown', (e) => {
-  if ($('#layer').innerHTML || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-  if (e.key === 'n' || e.key === 'N' || e.key === '+') { e.preventDefault(); if (store.isConfigured()) openMovForm(); }
+  if (gate.html || $('#layer').innerHTML || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (e.key === 'n' || e.key === 'N' || e.key === '+') { e.preventDefault(); if (store.isConfigured()) conGoogle(() => openMovForm()); }
   if (e.key === 'ArrowLeft') { irMes(-1); render(); }
   if (e.key === 'ArrowRight') { irMes(1); render(); }
 });
@@ -1848,13 +1930,18 @@ window.addEventListener('resize', () => renderChrome());
 
 async function connect(chooseAccount = false) {
   const cfg = store.getConfig();
+  gate.conectando = true; syncGate();
   try {
     await S.initAuth(cfg.clientId);
     await S.signIn(true, chooseAccount);
+    gate.conectando = false; state.needsLogin = false; syncGate();
     S.fetchAccount().then(render);
     await store.sync();
     render();
-  } catch (err) { toast(err.message); }
+  } catch (err) {
+    gate.conectando = false;
+    if (gate.html) { gate.error = /closed/i.test(err.message) ? 'Se cerró la ventana de Google sin conectar. Probá de nuevo.' : /open/i.test(err.message) ? 'El navegador bloqueó la ventana de Google. Tocá Conectar otra vez.' : `No se pudo conectar: ${err.message}`; syncGate(); } else toast(err.message);
+  }
 }
 
 // Aviso del sistema (una vez por día) si hay saldo en USD cerca del vencimiento.
@@ -1889,7 +1976,7 @@ async function boot() {
   if (new URLSearchParams(location.search).has('nuevo')) {
     // Se saca ?nuevo=1 de la dirección para que recargar (o actualizar) no vuelva a abrir el formulario.
     const u = new URL(location.href); u.searchParams.delete('nuevo'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-    if (store.isConfigured()) setTimeout(() => openMovForm(), 300);
+    if (store.isConfigured()) setTimeout(() => conGoogle(() => openMovForm()), 300);
   }
   if (cfg.demo) { store.startDemo(); return; }
   store.loadCache();
@@ -1919,7 +2006,11 @@ document.addEventListener('click', (e) => {
   if (!esGuardar && Date.now() - lastRenew < (renewFails ? 10 * 60000 : 60000)) return;
   if (esGuardar && Date.now() - lastRenew < 5000) return;
   lastRenew = Date.now();
-  S.signIn(false).then(() => { renewFails = 0; state.needsLogin = false; store.sync(); }).catch(() => { renewFails++; });
+  // Mientras se renueva sola no se muestra el aviso central; si falla (o tarda más de 8 segundos), aparece.
+  const fin = () => { clearTimeout(t); gate.renovando = false; syncGate(); };
+  const t = setTimeout(fin, 8000);
+  gate.renovando = true;
+  S.signIn(false).then(() => { renewFails = 0; state.needsLogin = false; fin(); store.sync(); }).catch(() => { renewFails++; fin(); });
 }, true);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
