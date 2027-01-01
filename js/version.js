@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.74';
-export const FECHA = '2026-12-31';
+export const VERSION = '1.75';
+export const FECHA = '2027-01-01';
 export const NOVEDADES = [
+  'Categorías: muchos más íconos, ordenados por tema. Ahora también podés cambiarles el ícono, renombrarlas o borrarlas, con «✎ Editar» al cargar un gasto o desde Más › Categorías.',
   'Si falta conectar con Google, sale un aviso en el centro de la pantalla con el botón Conectar, y vuelve a salir si querés cargar o cambiar algo sin conectar.',
   'Movimientos: cada sección muestra su total. Las compras suman su valor completo en el mes en que las hiciste, aunque sean en cuotas.',
   'Inicio: textos más claros en el recuadro «A pagar».',
