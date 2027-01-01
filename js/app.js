@@ -57,7 +57,7 @@ const parseMonto = (s) => {
   else if (/^\d{1,3}\.\d{3}$/.test(s)) s = s.replace('.', '');
   return Number(s);
 };
-const catOf = (name) => state.cats.find((c) => c.nombre === name) || { nombre: name || 'Otros', icono: '•', color: '#9e9e9e' };
+const catOf = (name) => state.cats.find((c) => c.nombre === (name || 'Otros')) || { nombre: name || 'Otros', icono: '•', color: '#9e9e9e' };
 const cardOf = (name) => state.cards.find((c) => c.nombre === name);
 const shortCard = (name) => { const c = cardOf(name); return c ? `${c.banco} ·${c.last4}` : name; };
 
@@ -814,6 +814,11 @@ function viewMas() {
       ${viewGestor()}
       ${viewAdicionales()}
       <div class="panel">
+        <div class="section" style="margin-top:0"><h2>Categorías</h2></div>
+        <p class="small muted" style="margin-top:0">Agregá categorías, cambiales el ícono o el nombre, o borralas.</p>
+        <button class="btn ghost" data-act="editCats">Editar categorías</button>
+      </div>
+      <div class="panel">
         <div class="section" style="margin-top:0"><h2>Tema</h2></div>
         <div class="seg full">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([k, t]) => `<button type="button" data-act="setTheme" data-v="${k}" class="${themePref() === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <p class="small muted" style="margin-top:8px">Automático sigue el modo claro u oscuro de Windows o Android.</p>
@@ -1042,7 +1047,7 @@ $('#gate').addEventListener('click', async (e) => {
   }
 });
 // Todo lo que carga o cambia datos pasa antes por el aviso (los botones de adentro de un formulario ya abierto, no).
-const ESCRIBE = ['edit', 'editSub', 'newSub', 'addSubDeb', 'pesificar', 'editCard', 'newCard', 'newRec', 'editRec', 'concMov', 'concRes', 'adicAdd', 'adicDel', 'adicCard', 'refreshCot'];
+const ESCRIBE = ['edit', 'editSub', 'newSub', 'addSubDeb', 'pesificar', 'editCard', 'newCard', 'newRec', 'editRec', 'concMov', 'concRes', 'adicAdd', 'adicDel', 'adicCard', 'refreshCot', 'editCats'];
 const ESCRIBE_SEL = `#fab, .adic-color, [data-act^="cmp"], ${ESCRIBE.map((a) => `[data-act="${a}"]`).join(', ')}`;
 let pasar = false;
 document.addEventListener('click', (e) => {
@@ -1085,9 +1090,129 @@ async function syncAdicSheet() {
 }
 
 // ---------- carga rápida / edición ----------
-const CAT_ICONS = ['🏷️', '🛍️', '🍽️', '⛽', '💊', '🐾', '👶', '🎮', '🔧', '💼', '🏥', '🎓', '🎉', '💡', '📦', '🧾'];
+// Íconos para elegir, por tema. Solo emojis que Windows y Android muestran igual de bien (sin banderas, que Windows no dibuja).
+const CAT_ICONS = [
+  ['General', '🏷️ 📌 ⭐ ❤️ 💡 📦 🧾 🎯 🔑 🔔 📅 ♻️'],
+  ['Turismo y viajes', '🏖️ ✈️ 🧳 🗺️ 🧭 🏨 🏝️ 🏔️ ⛺ 🎿 🚢 ⛵ 🚆 🚌 🎢 🏛️ 🗽 📸 🌎 🌅 🛂 🎫'],
+  ['Comida y bebida', '🍽️ 🍔 🍕 🥩 🍣 🥗 🥐 🍰 🍦 ☕ 🧉 🍺 🍷 🛒 🍎 🥦 🥖 🧀'],
+  ['Compras y ropa', '🛍️ 👕 👗 👖 👟 👠 👜 🧢 👓 💍 ⌚ 💄 🎁'],
+  ['Hogar y servicios', '🏠 🛋️ 🛏️ 🚿 🧹 🧺 🔌 🔥 💧 🌱 🔧 🔨 🎨 🏗️ 🔒'],
+  ['Transporte', '🚗 ⛽ 🅿️ 🚙 🚕 🚲 🛵 🏍️ 🚇 🛣️'],
+  ['Salud y cuidado', '🩺 💊 🏥 🦷 🩻 🧠 👁️ 💉 🧴 💇 💆 🧘'],
+  ['Familia y mascotas', '👪 👶 🧸 👵 🐾 🐶 🐱 💐 💒'],
+  ['Deportes y salidas', '🏋️ ⚽ 🎾 🏊 🏃 🎣 ⛳ 🎮 🎬 🎭 🎵 🎸 🎟️ 🎉 🎲'],
+  ['Tecnología y estudio', '💻 📱 📡 🖥️ 🖨️ 🎧 📷 ☁️ 🤖 📚 🎓 ✏️ 📰'],
+  ['Trabajo y dinero', '💼 🏢 🏦 💳 💰 💵 📈 🛡️ ⚖️ 📊 🤝 🙏'],
+].map(([t, s]) => [t, s.split(' ')]);
 const CAT_COLORS = ['#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#66BB6A', '#29B6F6', '#EC407A', '#8D6E63', '#78909C'];
-const catChips = (sel) => state.cats.map((c) => `<button type="button" class="chip ${c.nombre === sel ? 'on' : ''}" data-v="${esc(c.nombre)}">${esc(c.icono)} ${esc(c.nombre)}</button>`).join('') + '<button type="button" class="chip chip-add" data-new="1">+ Nueva</button>';
+// La app las busca por nombre: se les cambia el ícono, pero no se renombran ni se borran.
+const CAT_FIJAS = {
+  'Suscripciones digitales': 'La app usa este nombre para armar la pestaña Suscripciones. Solo se le puede cambiar el ícono.',
+  Otros: 'Acá van los gastos sin categoría. Solo se le puede cambiar el ícono.',
+};
+// Chips de categorías con alta y edición. En el formulario se elige una; con soloEditar (Más) tocar una la edita.
+// onElegir(nombre, tocada) y onCambio(anterior, nuevo) avisan al formulario.
+function catEditor(host, { elegida = '', soloEditar = false, onElegir, onCambio } = {}) {
+  let sel = elegida, editando = soloEditar, panel = null; // panel: { cat: categoría o null si es nueva, ico, borrar }
+  host.innerHTML = '<div class="chip-row wrap"></div><div class="newcat" hidden></div>';
+  const [chips, box] = host.children;
+  const usos = (n) => state.movs.filter((m) => m.categoria === n).length;
+  const drawChips = () => {
+    const marcada = editando ? panel?.cat?.nombre : sel;
+    chips.innerHTML = state.cats.map((c) => `<button type="button" class="chip ${c.nombre === marcada ? 'on' : ''}" data-v="${esc(c.nombre)}">${esc(c.icono)} ${esc(c.nombre)}${editando ? ' <span class="chip-pen" aria-hidden="true">✎</span>' : ''}</button>`).join('')
+      + '<button type="button" class="chip chip-add" data-new="1">+ Nueva</button>'
+      + (soloEditar ? '' : `<button type="button" class="chip chip-add" data-modo="1">${editando ? '✓ Listo' : '✎ Editar'}</button>`);
+  };
+  const cerrar = () => { panel = null; box.hidden = true; box.innerHTML = ''; drawChips(); };
+  const abrir = (cat) => {
+    const grupos = CAT_ICONS.some(([, l]) => l.includes(cat?.icono)) || !cat ? CAT_ICONS : [['Actual', [cat.icono || '•']], ...CAT_ICONS];
+    panel = { cat, ico: cat ? cat.icono || '•' : grupos[0][1][0] };
+    const fija = cat && CAT_FIJAS[cat.nombre];
+    box.innerHTML = `<div class="newcat-row"><span class="newcat-prev" aria-hidden="true"></span><input class="input" data-c="nom" placeholder="Nombre de la categoría" aria-label="Nombre de la categoría" maxlength="40" value="${esc(cat?.nombre || '')}" ${fija ? 'readonly' : ''}></div>
+      ${fija ? `<p class="tiny muted">${esc(fija)}</p>` : ''}
+      <div class="newcat-ico">${grupos.map(([t, l]) => `<div class="newcat-g">${t}</div><div class="newcat-grid">${l.map((ic) => `<button type="button" data-ico="${esc(ic)}" aria-label="Ícono ${esc(ic)}">${esc(ic)}</button>`).join('')}</div>`).join('')}</div>
+      <div class="newcat-del" hidden></div>
+      <div class="newcat-row newcat-btns"><button type="button" class="btn primary" data-c="ok">${cat ? 'Guardar categoría' : 'Agregar'}</button><button type="button" class="btn ghost" data-c="no">Cancelar</button>${cat && !fija ? '<button type="button" class="btn danger" data-c="del">Borrar</button>' : ''}</div>`;
+    box.hidden = false;
+    marcarIco(); drawChips();
+    // El ícono actual queda a la vista aunque esté más abajo en la lista.
+    const lista = $('.newcat-ico', box), on = $('.newcat-ico .on', box);
+    if (on) lista.scrollTop = on.offsetTop - lista.offsetTop - 60;
+    if (!cat) $('[data-c="nom"]', box).focus({ preventScroll: true });
+    box.scrollIntoView({ block: 'nearest' });
+  };
+  const marcarIco = (b) => {
+    const on = b || $$('[data-ico]', box).find((x) => x.dataset.ico === panel.ico);
+    $$('[data-ico]', box).forEach((x) => { x.classList.toggle('on', x === on); x.setAttribute('aria-pressed', x === on); });
+    $('.newcat-prev', box).textContent = panel.ico;
+  };
+  const cambio = (antes, ahora) => {
+    if (sel === antes) sel = ahora;
+    if (ui.movFilter.categoria === antes) ui.movFilter.categoria = ahora;
+    onCambio?.(antes, ahora);
+  };
+  const guardar = () => {
+    const inp = $('[data-c="nom"]', box), { cat, ico } = panel;
+    const t = inp.value.trim().replace(/\s+/g, ' ');
+    if (!t) { inp.focus(); return; }
+    const nom = cat && t === cat.nombre ? t : t.charAt(0).toLocaleUpperCase('es') + t.slice(1);
+    const ya = state.cats.find((c) => c.nombre !== cat?.nombre && c.nombre.toLocaleLowerCase('es') === nom.toLocaleLowerCase('es'));
+    if (cat) {
+      if (ya) { toast(`Ya existe "${ya.nombre}". Para juntarlas, borrá esta y pasá sus gastos a la otra.`, null, 6000); inp.focus(); return; }
+      const antes = cat.nombre, n = usos(antes);
+      if (nom !== antes || ico !== cat.icono) store.updateCat(antes, { ...cat, nombre: nom, icono: ico });
+      if (nom !== antes) cambio(antes, nom);
+      cerrar();
+      toast(nom !== antes ? `Ahora se llama "${nom}"${n ? ` (${n} gasto${n === 1 ? '' : 's'} actualizado${n === 1 ? '' : 's'})` : ''}` : 'Categoría guardada');
+      return;
+    }
+    if (!ya) store.saveCat({ nombre: nom, icono: ico, color: CAT_COLORS[state.cats.length % CAT_COLORS.length] });
+    if (!soloEditar) { sel = ya ? ya.nombre : nom; editando = false; onElegir?.(sel); }
+    cerrar();
+    toast(ya ? `Ya existía "${ya.nombre}"${soloEditar ? '' : ': quedó elegida'}` : `Categoría "${nom}" agregada`);
+  };
+  const pedirBorrar = () => {
+    const nom = panel.cat.nombre, n = usos(nom), del = $('.newcat-del', box);
+    const otras = state.cats.filter((c) => c.nombre !== nom);
+    del.innerHTML = `<b>¿Borrar "${esc(nom)}"?</b>
+      ${n ? `<label class="small">La usa${n === 1 ? '' : 'n'} ${n} gasto${n === 1 ? '' : 's'}, que no se borra${n === 1 ? '' : 'n'}. Pasar a:<select class="input" data-c="dest"><option value="">Sin categoría</option>${otras.map((c) => `<option value="${esc(c.nombre)}" ${c.nombre === 'Otros' ? 'selected' : ''}>${esc(c.icono)} ${esc(c.nombre)}</option>`).join('')}</select></label>` : '<span class="small muted">Ningún gasto la usa.</span>'}
+      <div class="newcat-row"><button type="button" class="btn danger" data-c="delOk">Sí, borrar</button><button type="button" class="btn ghost" data-c="delNo">No</button></div>`;
+    del.hidden = false; $('.newcat-btns', box).hidden = true;
+    del.scrollIntoView({ block: 'nearest' });
+  };
+  const borrar = () => {
+    const nom = panel.cat.nombre, dest = $('[data-c="dest"]', box)?.value || '';
+    store.deleteCat(nom, dest);
+    cambio(nom, dest);
+    cerrar();
+    toast(`Categoría "${nom}" borrada`);
+  };
+  chips.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.new) { abrir(null); return; }
+    if (b.dataset.modo) { editando = !editando; cerrar(); return; }
+    if (editando) { const c = state.cats.find((x) => x.nombre === b.dataset.v); if (c) abrir(c); else drawChips(); return; }
+    // Tocar la elegida la deselecciona (queda sin categoría).
+    sel = sel === b.dataset.v ? '' : b.dataset.v;
+    drawChips(); onElegir?.(sel);
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ico) { panel.ico = b.dataset.ico; marcarIco(b); return; }
+    ({ ok: guardar, no: cerrar, del: pedirBorrar, delOk: borrar, delNo: () => { $('.newcat-del', box).hidden = true; $('.newcat-btns', box).hidden = false; } })[b.dataset.c]?.();
+  });
+  // Enter guarda la categoría, no el gasto.
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.c === 'nom') { e.preventDefault(); e.stopPropagation(); guardar(); } });
+  drawChips();
+}
+function openCats() {
+  openSheet(`<h3>Categorías</h3><p class="small muted" style="margin-top:0">Tocá una categoría para cambiarle el ícono o el nombre, o para borrarla.</p><div id="catsEd"></div>
+    <div class="actions"><button class="btn primary" id="catsOk">Listo</button></div>`, (sh) => {
+    catEditor($('#catsEd', sh), { soloEditar: true });
+    $('#catsOk', sh).addEventListener('click', () => closeSheet());
+    sh.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  });
+}
 // Red de la tarjeta (VISA, MASTER…) en el chip, salvo que ya esté en el nombre del banco (Naranja X).
 const redChip = (c) => (c.red ? netLogo(c.red, 'inchip') : '');
 const TIPO_OPTS = [
@@ -1112,7 +1237,6 @@ function openMovForm(existing, base) {
   // La tilde es del resumen que se está mirando. Un gasto agregado desde la comparación nace tildado.
   const mesConc = ui.ym, tildado = existing ? store.estaConciliado(existing, mesConc) : !!base?.conciliado;
   let manualPrimer = !isNew || !!base;
-  let manualCat = !isNew;
   let sug = store.comercioSugerencias();
   let editSug = false;
   const montoStr = existing || base ? montoIn(Math.abs((existing || base).monto)) : '';
@@ -1141,11 +1265,7 @@ function openMovForm(existing, base) {
         ${!isNew && existing?.origen === 'Migración' ? '<span class="tiny muted inicio-prev" id="fPrimerPrev" hidden>Previo a Dic 2026</span>' : ''}</div>
     </div>
     <details class="more" ${isNew ? '' : 'open'}><summary>Más datos</summary>
-      <div class="field"><label>Categoría</label><div class="chip-row wrap" id="fCat">${catChips(f.categoria)}</div>
-        <div class="newcat" id="fNewCat" hidden>
-          <div class="newcat-row"><input class="input" id="fNewCatName" placeholder="Nombre de la categoría" maxlength="40"><button type="button" class="btn primary" id="fNewCatOk">Agregar</button><button type="button" class="btn ghost" id="fNewCatNo">Cancelar</button></div>
-          <div class="chip-row wrap newcat-ico" id="fNewCatIco">${CAT_ICONS.map((ic, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-v="${ic}">${ic}</button>`).join('')}</div>
-        </div></div>
+      <div class="field"><label>Categoría</label><div id="fCat"></div></div>
       <div class="row2">
         <div class="field"><label>Estado</label><select class="input" id="fEstado">${M.ESTADOS.map((e) => `<option ${e === f.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
         <div class="field"><label>Tipo contable</label><select class="input" id="fTipoExt">${M.TIPOS.map((e) => `<option ${e === f.tipo ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
@@ -1195,12 +1315,9 @@ function openMovForm(existing, base) {
     });
     const pick = (sel, key, cast = (x) => x) => $(sel, sh).addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      // Categoría: tocar la elegida la deselecciona (queda sin categoría).
-      const off = key === 'categoria' && b.classList.contains('on');
-      f[key] = off ? '' : cast(b.dataset.v);
-      $$(`${sel} button`, sh).forEach((x) => x.classList.toggle('on', !off && x === b));
+      f[key] = cast(b.dataset.v);
+      $$(`${sel} button`, sh).forEach((x) => x.classList.toggle('on', x === b));
       if (key === 'cuotas') $('#fCuotasOtro', sh).value = '';
-      if (key === 'categoria') manualCat = true;
       refresh();
     });
     pick('#fTarjeta', 'tarjeta');
@@ -1223,35 +1340,15 @@ function openMovForm(existing, base) {
     $('#fAdic', sh).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setAdic(b.dataset.v); renderAdic(); });
     renderAdic();
     pick('#fCuotas', 'cuotas', Number);
-    // Chip "+ Nueva": agrega una categoría a la hoja Categorías y la deja elegida.
-    $('#fCat', sh).addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.new) { e.stopImmediatePropagation(); $('#fNewCat', sh).hidden = false; $('#fNewCatName', sh).focus(); return; }
-      if (!b.dataset.v) return;
-      const off = b.classList.contains('on');
-      f.categoria = off ? '' : b.dataset.v; manualCat = true;
-      $$('#fCat button', sh).forEach((x) => x.classList.toggle('on', !off && x === b));
-      refresh();
+    catEditor($('#fCat', sh), {
+      elegida: f.categoria,
+      onElegir: (n) => { f.categoria = n; refresh(); },
+      onCambio: (antes, ahora) => {
+        if (f.categoria === antes) f.categoria = ahora;
+        if (existing?.categoria === antes) existing.categoria = ahora;
+        sug = store.comercioSugerencias();
+      },
     });
-    $('#fNewCatIco', sh).addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      $$('#fNewCatIco button', sh).forEach((x) => x.classList.toggle('on', x === b));
-    });
-    const closeNewCat = () => { $('#fNewCat', sh).hidden = true; $('#fNewCatName', sh).value = ''; };
-    $('#fNewCatNo', sh).addEventListener('click', closeNewCat);
-    const addCat = () => {
-      const nombre = $('#fNewCatName', sh).value.trim().replace(/\s+/g, ' ');
-      if (!nombre) { $('#fNewCatName', sh).focus(); return; }
-      const nom = nombre.charAt(0).toLocaleUpperCase('es') + nombre.slice(1);
-      const ya = state.cats.find((c) => c.nombre.toLocaleLowerCase('es') === nom.toLocaleLowerCase('es'));
-      if (!ya) store.saveCat({ nombre: nom, icono: $('#fNewCatIco button.on', sh)?.dataset.v || '•', color: CAT_COLORS[state.cats.length % CAT_COLORS.length] });
-      f.categoria = ya ? ya.nombre : nom; manualCat = true;
-      $('#fCat', sh).innerHTML = catChips(f.categoria);
-      closeNewCat(); refresh();
-      toast(ya ? `Ya existía "${ya.nombre}": quedó elegida` : `Categoría "${nom}" agregada`);
-    };
-    $('#fNewCatOk', sh).addEventListener('click', addCat);
-    $('#fNewCatName', sh).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
     $('#fTipo', sh).addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       $$('#fTipo button', sh).forEach((x) => x.classList.toggle('on', x === b));
@@ -1390,7 +1487,7 @@ function openMovForm(existing, base) {
     sh.addEventListener('beforeinput', (e) => { if (e.inputType === 'insertFromPaste') lastPaste = Date.now(); }, true);
     const tactil = matchMedia('(pointer: coarse)').matches;
     sh.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing && e.target.id !== 'fNewCatName') {
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing) {
         e.preventDefault();
         if (tactil || Date.now() - lastPaste < 1000) { e.target.blur(); return; }
         save(false);
@@ -1817,6 +1914,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'theme') {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   } else if (act === 'setTheme') { setTheme(el.dataset.v); }
+  else if (act === 'editCats') openCats();
   else if (act === 'adicAdd') {
     const n = $('#adicNew').value.trim().replace(/\s+/g, ' ');
     if (!n) { $('#adicNew').focus(); return; }

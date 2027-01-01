@@ -368,7 +368,20 @@ details.more summary::-webkit-details-marker { display: none; }
 .newcat-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .newcat-row .input { flex: 1 1 90px; min-width: 0; }
 .newcat-row .btn { padding-left: 14px; padding-right: 14px; }
-.newcat-ico .chip { font-size: 18px; padding: 6px 10px; }
+.newcat, .newcat-del { scroll-margin-bottom: 96px; }
+.newcat p { margin: 0; }
+.newcat-prev { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 24px; border-radius: 12px; background: var(--surface-3); }
+.newcat-ico { max-height: 264px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 4px 8px 8px; background: var(--surface-1); }
+.newcat-g { font-size: 12px; font-weight: 650; color: var(--text-secondary); margin: 8px 2px 4px; }
+.newcat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; }
+.newcat-grid button { height: 42px; padding: 0; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; }
+.newcat-grid button:hover { background: var(--surface-3); }
+.newcat-grid button.on { background: var(--accent); }
+.newcat-btns .btn { flex: 1 1 auto; }
+.newcat-row[hidden], .newcat-del[hidden] { display: none; }
+.newcat-del { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--critical); border-radius: 12px; }
+.newcat-del select { margin-top: 6px; }
+.chip-pen { opacity: .6; font-size: 12px; }
 .group-toggle { width: 100%; border-left: 0; border-right: 0; border-top: 0; cursor: pointer; text-align: left; font-family: inherit; justify-content: space-between; }
 .group-toggle:hover { background: var(--surface-3); }
 .group-toggle .caret { font-style: normal; display: inline-block; width: 16px; }

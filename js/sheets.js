@@ -204,6 +204,20 @@ export async function applyOp(ssId, op) {
     if (data.length) await api(`${API}/${ssId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
     return;
   }
+  if (op.type === 'recat') {
+    // Renombrar o borrar una categoría: cambia solo la columna Categoría de los gastos que la usan.
+    const ci = def.cols.indexOf('categoria'), data = [];
+    rows.forEach((r, i) => { if (r.length && r[ci] === op.from) data.push({ range: `${title}!${String.fromCharCode(65 + ci)}${i + 2}`, values: [[op.to]] }); });
+    if (data.length) await api(`${API}/${ssId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+    return;
+  }
+  if (op.type === 'rename') {
+    // Si el nombre nuevo ya está (se reintenta, u otro dispositivo lo hizo), solo sobra la fila vieja.
+    const nueva = def.key(op.row), ya = rows.some((r) => r.length && def.key(r) === nueva);
+    const de = rows.some((r) => r.length && def.key(r) === op.from);
+    if (ya) return de ? applyOp(ssId, { sheet: op.sheet, type: 'delete', key: op.from }) : undefined;
+    return applyOp(ssId, { sheet: op.sheet, type: 'upsert', key: de ? op.from : nueva, row: op.row });
+  }
   if (op.type === 'delete') {
     if (idx < 0) return;
     const ids = await getSheetIds(ssId);

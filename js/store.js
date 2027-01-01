@@ -74,6 +74,14 @@ function applyLocal(op) {
   const keyOf = (o) => def.key(def.cols.map((c) => o[c]));
   if (op.type === 'patch') { for (const o of list) if (op.ids.includes(keyOf(o))) Object.assign(o, op.set); return; }
   if (op.type === 'add') { for (const r of op.rows) applyLocal({ sheet: op.sheet, type: 'upsert', key: def.key(r), row: r }); return; }
+  if (op.type === 'recat') { for (const o of list) if (o.categoria === op.from) o.categoria = op.to; return; }
+  if (op.type === 'rename') {
+    const de = list.findIndex((o) => keyOf(o) === op.from), ya = list.some((o) => keyOf(o) === def.key(op.row));
+    if (ya) { if (de >= 0) list.splice(de, 1); return; }
+    const obj = norm(M.rowToObj(def.cols, op.row));
+    if (de >= 0) list[de] = obj; else list.push(obj);
+    return;
+  }
   const i = list.findIndex((o) => keyOf(o) === op.key);
   if (op.type === 'delete') { if (i >= 0) list.splice(i, 1); if (op.sheet === 'subs') linkHasta(); return; }
   const obj = norm(M.rowToObj(def.cols, op.row));
@@ -162,7 +170,8 @@ function enqueue(op) {
   applyLocal(op);
   if (state.demo) { emit(); return; }
   // Si ya había un cambio pendiente para la misma fila, el nuevo lo reemplaza.
-  queue = queue.filter((o) => !(o.sheet === op.sheet && o.key === op.key));
+  // En Categorías no: renombrar y volver a crear con el mismo nombre depende del orden.
+  if (op.sheet !== 'cats') queue = queue.filter((o) => !(o.sheet === op.sheet && o.key === op.key));
   queue.push(op);
   localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   emit();
@@ -235,6 +244,18 @@ export function saveAtajo(comercio, tipo) {
 export const deleteAtajo = (comercio) => enqueue({ sheet: 'atajos', type: 'delete', key: String(comercio || '').trim().toUpperCase() });
 export function saveCat(c) {
   enqueue({ sheet: 'cats', type: 'upsert', key: c.nombre, row: [c.nombre, c.icono || '•', c.color || '#9e9e9e'] });
+}
+// Pasa todos los gastos de una categoría a otra ('' = sin categoría). Se busca por nombre, así incluye los cargados en otro dispositivo.
+const recat = (from, to) => enqueue({ sheet: 'movs', type: 'recat', key: `recat:${M.newId('')}`, from, to });
+// Cambia nombre, ícono o color. Al renombrar, sus gastos pasan al nombre nuevo.
+export function updateCat(anterior, c) {
+  if (c.nombre === anterior) { saveCat(c); return; }
+  recat(anterior, c.nombre);
+  enqueue({ sheet: 'cats', type: 'rename', key: `rename:${M.newId('')}`, from: anterior, row: [c.nombre, c.icono || '•', c.color || '#9e9e9e'] });
+}
+export function deleteCat(nombre, destino = '') {
+  if (state.movs.some((m) => m.categoria === nombre)) recat(nombre, destino);
+  enqueue({ sheet: 'cats', type: 'delete', key: nombre });
 }
 
 export async function refreshCotizaciones() {
