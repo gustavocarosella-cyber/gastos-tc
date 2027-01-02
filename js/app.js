@@ -692,7 +692,7 @@ function viewComparar(id) {
     ${sec('Falta cargar', r.falta.length, r.falta.map(({ l, otra, iguales }) => cmpRow(lineaTit(l), otra ? `Está cargado en ${esc(otra.tarjeta)}: ${movTxt(otra)}` : iguales > 1 ? `<span class="cmp-dif">Hay ${iguales} cobros iguales el mismo día: fijate si está repetido</span>` : '', l.importe, l.moneda,
     `${otra ? btnC('cmpMover', l.id, 'Pasar a esta tarjeta', 'primary') : btnC('cmpAdd', l.id, 'Agregar', 'primary')}${pares ? btnC('cmpVincular', l.id, 'Ya está cargado') : ''}${btnC('cmpIgnorar', l.id, 'Ignorar')}`, adicDe(l.titular))).join(''))}
     ${sec('Cargado, pero no vino', r.noVino.length, r.noVino.map(({ m, otra, cambio }) => cmpRow(`${esc(m.comercio)} <span class="t1-fecha">${m.fecha ? fechaVer(m.fecha) : ''}</span>`,
-    `${esc(m.detalle && m.detalle !== '?' ? m.detalle : '')}${otra ? `<br><span class="cmp-dif">También está cargado en ${esc(otra.tarjeta)}</span>` : ''}${cambio ? `<br><span class="cmp-dif">Es posterior al cierre: la 1ª cuota va en el resumen de ${M.ymLabel(cambio.primerResumen)}</span>` : ''}`, m.frecuencia === 'Única' ? m.monto / m.cuotas : m.monto, m.moneda,
+    `${esc(m.detalle && m.detalle !== '?' ? m.detalle : '')}${otra ? `<br><span class="cmp-dif">También está cargado en ${esc(otra.tarjeta)}</span>` : ''}${cambio ? `<br><span class="cmp-dif">Es del día del cierre o posterior: la 1ª cuota va en el resumen de ${M.ymLabel(cambio.primerResumen)}</span>` : ''}`, m.frecuencia === 'Única' ? m.monto / m.cuotas : m.monto, m.moneda,
     `${otra ? btnC('cmpQuitar', m.id, 'Quitar de esta tarjeta', 'danger') : ''}${cambio ? btnC('cmpPosterior', m.id, 'Corregir', 'primary') : ''}${btnC('edit', m.id, 'Ver gasto')}${btnC('cmpNoVinoOk', m.id, 'Está bien así')}`, adicDe(C.titularDe(m)))).join(''))}
     ${r.pendientes ? '' : '<div class="empty">Todo lo del resumen está cargado y coincide.</div>'}
     ${plegada('Coinciden', r.ok.length, r.ok.map(({ m }) => movItem(m, ui.ym, { noCard: true })).join(''))}
@@ -1327,6 +1327,8 @@ function openMovForm(existing, base) {
       const names = M.cardAdicNames(card);
       const seg = $('#fAdic', sh);
       if (f.adicional && !names.includes(f.adicional)) setAdic('');
+      // Si el detalle ya empieza con "NOMBRE:", se elige ese adicional.
+      f.adicional = M.adicDeDetalle($('#fDetalle', sh).value, names) || f.adicional;
       seg.hidden = !names.length;
       seg.innerHTML = ['', ...names].map((n) => `<button type="button" data-v="${esc(n)}" class="${n === (f.adicional || '') ? 'on' : ''}" ${n ? `style="--adic:${esc(adicColor(n))}"` : ''}>${n ? esc(n) : 'Titular'}</button>`).join('');
     };
@@ -1337,7 +1339,15 @@ function openMovForm(existing, base) {
       d.value = n ? `${n.toUpperCase()}: ${base}` : base;
     };
     $('#fTarjeta', sh).addEventListener('click', (e) => { if (e.target.closest('button')) renderAdic(); });
-    $('#fAdic', sh).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setAdic(b.dataset.v); renderAdic(); });
+    $('#fAdic', sh).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; adicEscrito = false; setAdic(b.dataset.v); renderAdic(); });
+    // Al escribir "FLOR:" en Detalle se elige Flor; si se borra lo recién escrito, vuelve a Titular.
+    let adicEscrito = false;
+    $('#fDetalle', sh).addEventListener('input', () => {
+      const n = M.adicDeDetalle($('#fDetalle', sh).value, M.cardAdicNames(cardOf(f.tarjeta)));
+      if (n ? n === f.adicional : !adicEscrito) return;
+      f.adicional = n; adicEscrito = !!n;
+      renderAdic();
+    });
     renderAdic();
     pick('#fCuotas', 'cuotas', Number);
     catEditor($('#fCat', sh), {
