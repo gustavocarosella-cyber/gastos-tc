@@ -133,8 +133,8 @@ export function comparar({ movs, consumos, tarjeta, mes, leido = null, conciliad
   for (const m of propios) {
     if (usados.has(m.id) || sinCobroOk.has(m.id) || !isActive(m)) continue;
     if (!seCobraEn(m, mes)) continue;
-    // Comprado después del cierre de este resumen: la primera cuota va en el siguiente.
-    const tarde = m.frecuencia === 'Única' && leido?.cierre && m.fecha > leido.cierre && (!leido.proxCierre || m.fecha <= leido.proxCierre);
+    // Comprado el día del cierre de este resumen o después: la primera cuota va en el siguiente.
+    const tarde = m.frecuencia === 'Única' && leido?.cierre && m.fecha >= leido.cierre && (!leido.proxCierre || m.fecha < leido.proxCierre);
     r.noVino.push({ m, cambio: tarde ? { primerResumen: ymAdd(mes, 1) } : null, otra: m.frecuencia === 'Única' ? enOtraTarjeta(movs, tarjeta, { fecha: m.fecha, moneda: m.moneda, cuota: cuotaDe(m), cuotas: m.cuotas }) : null });
   }
   r.pendientes = r.revisar.length + r.falta.length + r.noVino.length;

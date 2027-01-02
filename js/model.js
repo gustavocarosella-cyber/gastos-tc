@@ -28,6 +28,11 @@ export const concId = (movId, ym) => `${movId}|${ym}`;
 // Adicionales de una tarjeta, desde la columna Adicionales de Tarjetas ("Flor 9569, Nico" → ["Flor", "Nico"]).
 export const cardAdicNames = (card) => String(card?.adicionales || '').split(/[,;\n]/)
   .map((t) => t.trim().replace(/\s*\d{3,}$/, '').trim()).filter(Boolean);
+// Adicional que nombra el principio del detalle ("FLOR: crema" → "Flor"), entre los de la tarjeta. '' si no nombra a ninguno.
+export const adicDeDetalle = (detalle, names) => {
+  const m = String(detalle || '').match(/^\s*([^:]+?)\s*:/);
+  return (m && names.find((n) => n.toLowerCase() === m[1].toLowerCase())) || '';
+};
 export const isAdicional = (m) => !!m.adicional && m.adicional !== 'Titular';
 
 export const TIPOS = ['Compra', 'Débito automático', 'Reintegro', 'Contracargo', 'Cargo banco', 'Saldo a favor'];
@@ -85,12 +90,13 @@ export function setFechasReales(leidos) {
 export const fechasDe = (card, ym) => fechasReales.get(card?.nombre)?.[ym] || null;
 
 // Mes de vencimiento del primer resumen donde aparece una compra hecha en `fechaISO`.
+// Lo comprado el mismo día del cierre va al resumen siguiente.
 export function primerResumenPara(fechaISO, card) {
   const est = primerResumenEstimado(fechaISO, card);
   // Si se conocen los cierres reales, mandan sobre los días habituales.
   const conocidos = Object.entries(fechasReales.get(card?.nombre) || {}).filter(([, f]) => f.cierre).sort(([a], [b]) => a.localeCompare(b));
   if (!conocidos.length) return est;
-  const i = conocidos.findIndex(([, f]) => fechaISO <= f.cierre);
+  const i = conocidos.findIndex(([, f]) => fechaISO < f.cierre);
   if (i < 0) { const sig = ymAdd(conocidos[conocidos.length - 1][0], 1); return ymIndex(est) < ymIndex(sig) ? sig : est; }
   const ym = conocidos[i][0];
   if (i > 0 && conocidos[i - 1][0] === ymAdd(ym, -1)) return ym;
@@ -100,7 +106,8 @@ function primerResumenEstimado(fechaISO, card) {
   const [y, m, d] = fechaISO.split('-').map(Number);
   const cierre = Number(card?.diaCierre) || DEFAULT_CIERRE;
   let base = y * 12 + (m - 1);
-  if (d > cierre) base += 1;          // cerró: pasa al resumen siguiente
+  // En los meses más cortos que el día de cierre, cierra el último día (igual que en fechaCierre).
+  if (d >= Math.min(cierre, new Date(y, m, 0).getDate())) base += 1; // cerró: pasa al resumen siguiente
   // Si el día de vencimiento es posterior al de cierre, vence en el mismo mes que cierra (Supervielle: 8 y 18);
   // si no, en el mes siguiente (Nación: 23 y 5).
   const vto = Number(card?.diaVencimiento) || DEFAULT_VTO;
