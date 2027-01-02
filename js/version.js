@@ -1,7 +1,8 @@
 // Versión visible de la app. Subirla en cada publicación (junto con VERSION en sw.js).
-export const VERSION = '1.76';
+export const VERSION = '1.77';
 export const FECHA = '2027-01-02';
 export const NOVEDADES = [
+  'Más › Backup de la planilla: fecha de la última copia automática y link a la carpeta. Si pasan 3 días sin backup, avisa también en Inicio.',
   'Las compras hechas el mismo día del cierre van al resumen siguiente. Las que ya estaban cargadas no cambian.',
   'Al cargar un gasto, si el detalle empieza con «FLOR:» se elige Flor sola. Vale para cualquier adicional de la tarjeta.',
   'Categorías: muchos más íconos, ordenados por tema. Ahora también podés cambiarles el ícono, renombrarlas o borrarlas, con «✎ Editar» al cargar un gasto o desde Más › Categorías.',

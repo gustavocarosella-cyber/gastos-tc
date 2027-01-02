@@ -60,5 +60,6 @@ export function demoData() {
   ];
   // Las tildes de ejemplo son del mes en curso.
   const concs = movs.filter((m) => m[12]).map((m) => [`${m[0]}|${cur}`, m[0], cur, m[2], m[3], '']);
-  return { concs, leidos, consumos, movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [] };
+  return { concs, leidos, consumos, movs, cards, resumenes: [], reclamos: [], cots, cats, adics: [['Flor', '#C2185B']], atajos: [], subs: [],
+    backup: [[new Date(Date.now() - 6 * 3600000).toISOString(), '12', 'https://drive.google.com/drive/my-drive', '', '']] };
 }

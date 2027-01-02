@@ -238,6 +238,7 @@ function viewInicio() {
     ${alerts.map((a) => `<div class="alert warn"><span class="ico">💵</span><div><b>Tenés ${money(a.usd, 'USD')} en la ${esc(a.card.nombre)}</b>
       <span class="small muted">Vence ${a.estimado ? 'aprox. ' : ''}el ${a.vto.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}${a.dias >= 0 ? ` (en ${a.dias} día${a.dias === 1 ? '' : 's'})` : ' (vencido)'}. Pagalo en dólares para que no se pesifique.</span></div></div>`).join('')}
     ${subAvisos().map(subAvisoHtml).join('')}
+    ${backupAviso()}
     ${heroBlock(g)}
     <div class="section"><h2>Tarjetas</h2><button class="link" onclick="location.hash='#/tarjetas'">Ver todas</button></div>
     <div class="cards-strip">${conMov.length ? conMov.map((r) => ccard(r.card, r)).join('') : '<div class="empty">No hay consumos para este resumen.</div>'}</div>
@@ -811,6 +812,7 @@ function viewMas() {
           ${state.demo ? '<button class="btn ghost" data-act="exitDemo">Salir del ejemplo</button>' : '<button class="btn ghost" data-act="demo">Ver ejemplo</button>'}
         </div>
       </div>
+      ${viewBackup()}
       ${viewGestor()}
       ${viewAdicionales()}
       <div class="panel">
@@ -836,6 +838,34 @@ function viewMas() {
       </div>
       ${viewAcerca(cfg)}
     </div>`;
+}
+
+// ---------- backup de la planilla (lo hace apps-script/backup.gs en la cuenta de Google) ----------
+const BACKUP_DIAS = 3;
+// Se compara con la última sincronización, no con hoy: sin conexión la app no puede saber si hubo backups nuevos.
+function backupEstado() {
+  const b = state.backup, t = b ? Date.parse(b.ultimo) : NaN;
+  if (!b || (!t && !b.error)) return null;
+  const dias = t ? Math.floor((Date.parse(state.lastSync || '') - t) / 86400000) || 0 : 0;
+  return { ...b, t, dias, atrasado: !t || dias >= BACKUP_DIAS };
+}
+function backupAviso() {
+  const b = backupEstado();
+  if (!b?.atrasado) return '';
+  return `<div class="alert warn"><span class="ico">💾</span><div><b>${b.t ? `Hace ${b.dias} días que no se hace el backup` : 'El backup de la planilla no se pudo hacer'}</b>
+    <span class="small muted">${b.error ? `Error de Google: ${esc(b.error)}. ` : ''}Para arreglarlo, en la planilla: Extensiones › Apps Script › Backup, y ejecutá «activarBackup».</span></div></div>`;
+}
+function viewBackup() {
+  const b = backupEstado();
+  const url = /^https:\/\/drive\.google\.com\//.test(b?.carpeta || '') ? b.carpeta : '';
+  return `<div class="panel" id="backup">
+    <div class="section" style="margin-top:0"><h2>Backup de la planilla</h2></div>
+    ${!b ? '<p class="small muted" style="margin-top:0">Todavía no está activado. Cuando lo actives en la planilla, acá vas a ver la fecha de la última copia.</p>'
+    : `${backupAviso()}<dl class="kv-list"><dt>Último backup</dt><dd>${b.t ? esc(new Date(b.t).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })) : 'Ninguno'}</dd>
+      ${Number(b.cantidad) ? `<dt>Copias guardadas</dt><dd>${Number(b.cantidad)}</dd>` : ''}</dl>
+      <p class="small muted">Se hace solo todos los días, aunque no abras la app. Quedan los últimos 30 días y una copia por mes.</p>
+      ${url ? `<p><a href="${esc(url)}" target="_blank" rel="noopener">Abrir la carpeta de backups ↗</a></p>` : ''}`}
+  </div>`;
 }
 
 // ---------- acerca de y actualizaciones ----------
