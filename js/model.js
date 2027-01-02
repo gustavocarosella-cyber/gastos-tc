@@ -22,6 +22,8 @@ export const CONS_COLS = ['id', 'tarjeta', 'mes', 'fecha', 'comercio', 'cuota', 
   'clase', 'movimientoId', 'decision', 'actualizado'];
 // Conciliaciones: una fila por gasto y mes controlado contra el resumen (que exista la fila es la tilde).
 // La columna Conciliado de Movimientos (una sola tilde por gasto) quedó de versiones anteriores: se conserva, pero no se usa.
+// Hoja oculta que escribe apps-script/backup.gs; la app solo la lee.
+export const BACKUP_COLS = ['ultimo', 'cantidad', 'carpeta', 'intento', 'error'];
 export const CONC_COLS = ['id', 'movimientoId', 'mes', 'tarjeta', 'comercio', 'actualizado'];
 export const concId = (movId, ym) => `${movId}|${ym}`;
 

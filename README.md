@@ -22,6 +22,12 @@ y guarda todo en una planilla de Google Sheets, que se puede seguir editando a m
 - **Dólares.** Los consumos en USD se guardan en USD. El total en pesos usa el dólar oficial, salvo que marques el resumen
   como pesificado (se usa la cotización tarjeta o el monto real, y se muestra el sobrecosto).
 
+## Backup automático
+
+`apps-script/backup.gs` se agrega como archivo aparte en Extensiones › Apps Script de la planilla y se activa ejecutando una vez
+`activarBackup`. Cada día copia la planilla completa a la carpeta "Backups Gastos TC" de Drive, conserva los últimos 30 días y una
+copia por mes, y anota el resultado en la hoja oculta `Backup`. La app lee esa hoja para mostrar la fecha y avisar si se atrasa.
+
 ## Publicación
 
 Son archivos estáticos: cualquier hosting HTTPS sirve (GitHub Pages, Netlify, Cloudflare Pages).

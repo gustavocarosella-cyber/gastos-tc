@@ -1,5 +1,5 @@
 // Acceso a Google: login con Google Identity Services y lectura/escritura con la API de Sheets.
-import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS, SUB_COLS, LEIDO_COLS, CONS_COLS, CONC_COLS } from './model.js';
+import { MOV_COLS, CARD_COLS, RES_COLS, REC_COLS, COT_COLS, CAT_COLS, ADIC_COLS, ATAJO_COLS, SUB_COLS, LEIDO_COLS, CONS_COLS, CONC_COLS, BACKUP_COLS } from './model.js';
 
 // Sheets para leer y escribir la planilla; Drive solo lectura para ver los resúmenes en PDF.
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
@@ -22,6 +22,8 @@ export const SHEETS = {
   consumos: { title: 'Consumos leídos', cols: CONS_COLS, last: 'O', key: (r) => String(r[0]), optional: true },
   // Tildes de conciliado, una por gasto y mes.
   concs: { title: 'Conciliaciones', cols: CONC_COLS, last: 'F', key: (r) => String(r[0]), optional: true },
+  // Resultado del backup diario (apps-script/backup.gs). Solo lectura.
+  backup: { title: 'Backup', cols: BACKUP_COLS, last: 'E', key: () => 'backup', optional: true },
 };
 function normKeyYM(v) {
   if (typeof v === 'number') {

@@ -9,7 +9,7 @@ const CFG_KEY = 'gtc.config.v1';
 
 const listeners = new Set();
 export const state = {
-  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [], leidos: [], consumos: [], concs: [],
+  movs: [], cards: [], resumenes: [], reclamos: [], cots: [], cats: [], adics: [], atajos: [], subs: [], leidos: [], consumos: [], concs: [], backup: null,
   lastSync: null, syncing: false, error: null, demo: false, needsLogin: false,
 };
 let queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
@@ -52,6 +52,7 @@ function ingest(raw) {
   // Copia local de una versión anterior (sin esta hoja): hasta sincronizar, vale la tilde vieja, que era de diciembre 2026.
   state.concs = (raw.concs || state.movs.filter((m) => m.conciliado && M.seCobraEn(m, '2026-12')).map((m) => M.concToRow(m, '2026-12')))
     .map((r) => M.normConc(M.rowToObj(M.CONC_COLS, r))).filter((c) => c.movimientoId && c.mes);
+  state.backup = raw.backup?.[0] ? M.rowToObj(M.BACKUP_COLS, raw.backup[0]) : null;
   // Los cambios todavía no subidos se aplican encima de lo que vino de la planilla.
   for (const op of queue) applyLocal(op);
   linkHasta();
